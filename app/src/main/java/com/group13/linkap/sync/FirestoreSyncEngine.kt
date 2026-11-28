@@ -63,9 +63,9 @@ class FirestoreSyncEngine(context: Context) {
                 Log.e("LinKapSync", "Profile validation failed: Account is deactivated.")
                 return Result.failure(Exception("Account is deactivated."))
             }
-            if (role != "BHW") {
-                Log.e("LinKapSync", "Profile validation failed: Account role is '$role' (expected BHW).")
-                return Result.failure(Exception("Account is not authorized for BHW access."))
+            if (role != "BHW" && role != "STAFF") {
+                Log.e("LinKapSync", "Profile validation failed: Account role is '$role' (expected BHW or STAFF).")
+                return Result.failure(Exception("Account is not authorized for synchronization."))
             }
             if (barangayId.isNullOrBlank()) {
                 Log.e("LinKapSync", "Profile validation failed: barangayId is null or blank.")
@@ -154,6 +154,7 @@ class FirestoreSyncEngine(context: Context) {
                     "barangayId" to barangayId,
                     "latitude" to h.latitude,
                     "longitude" to h.longitude,
+                    "isArchived" to h.isArchived,
                     "createdAt" to h.createdAt,
                     "updatedAt" to h.updatedAt
                 )
@@ -330,6 +331,7 @@ class FirestoreSyncEngine(context: Context) {
                     longitude = doc.getDouble("longitude"),
                     barangayId = barangayId,
                     syncStatus = "SYNCED",
+                    isArchived = doc.getBoolean("isArchived") ?: false,
                     createdAt = doc.getLong("createdAt") ?: now,
                     updatedAt = doc.getLong("updatedAt") ?: now,
                     lastSyncedAt = now

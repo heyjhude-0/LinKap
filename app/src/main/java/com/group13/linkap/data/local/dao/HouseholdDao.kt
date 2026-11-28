@@ -24,8 +24,11 @@ interface HouseholdDao {
     @Delete
     suspend fun deleteHousehold(household: Household)
 
-    @Query("SELECT * FROM households WHERE barangayId = :barangayId ORDER BY householdCode ASC")
+    @Query("SELECT * FROM households WHERE barangayId = :barangayId AND isArchived = 0 ORDER BY householdCode ASC")
     fun getAllHouseholds(barangayId: String): Flow<List<Household>>
+
+    @Query("SELECT * FROM households WHERE barangayId = :barangayId AND isArchived = 1 ORDER BY householdCode ASC")
+    fun getArchivedHouseholds(barangayId: String): Flow<List<Household>>
 
     @Query("SELECT * FROM households WHERE householdId = :householdId AND barangayId = :barangayId")
     fun getHouseholdById(householdId: String, barangayId: String): Flow<Household?>
@@ -44,4 +47,7 @@ interface HouseholdDao {
 
     @Query("UPDATE households SET syncStatus = :status, lastSyncedAt = :lastSyncedAt WHERE householdId = :householdId")
     suspend fun updateSyncStatus(householdId: String, status: String, lastSyncedAt: Long? = System.currentTimeMillis())
+
+    @Query("UPDATE households SET isArchived = :isArchived, syncStatus = 'PENDING', updatedAt = :updatedAt WHERE householdId = :householdId")
+    suspend fun updateArchiveStatus(householdId: String, isArchived: Boolean, updatedAt: Long = System.currentTimeMillis())
 }

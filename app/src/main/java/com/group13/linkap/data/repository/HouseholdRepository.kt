@@ -24,6 +24,17 @@ class HouseholdRepository(
         }
     }
 
+    fun getArchivedHouseholds(): Flow<List<Household>> {
+        val sessionFlow = userSessionManager?.barangayIdFlow ?: flowOf(userSessionManager?.getBarangayId().orEmpty())
+        return sessionFlow.flatMapLatest { barangayId ->
+            if (barangayId.isBlank()) {
+                flowOf(emptyList())
+            } else {
+                householdDao.getArchivedHouseholds(barangayId)
+            }
+        }
+    }
+
     fun getHouseholdById(householdId: String): Flow<Household?> {
         val sessionFlow = userSessionManager?.barangayIdFlow ?: flowOf(userSessionManager?.getBarangayId().orEmpty())
         return sessionFlow.flatMapLatest { barangayId ->
@@ -47,15 +58,35 @@ class HouseholdRepository(
         householdDao.insertHousehold(household.copy(barangayId = activeBarangayId))
     }
 
-    suspend fun updateHousehold(household: Household) =
-        householdDao.updateHousehold(household)
+    suspend fun updateHousehold(household: Household) {
+        val currentTime = System.currentTimeMillis()
+        val activeBarangayId = userSessionManager?.getBarangayId()?.takeIf { it.isNotBlank() }
+            ?: household.barangayId
+        householdDao.updateHousehold(
+            household.copy(
+                barangayId = activeBarangayId,
+                syncStatus = "PENDING",
+                updatedAt = currentTime
+            )
+        )
+    }
+
+    suspend fun archiveHousehold(householdId: String) {
+        householdDao.updateArchiveStatus(householdId, isArchived = true)
+    }
+
+    suspend fun restoreHousehold(householdId: String) {
+        householdDao.updateArchiveStatus(householdId, isArchived = false)
+    }
 
     suspend fun deleteHousehold(household: Household) =
         householdDao.deleteHousehold(household)
 
-    suspend fun isHouseholdCodeTaken(householdCode: String): Boolean {
+    suspend fun isHouseholdCodeTaken(householdCode: String, excludeHouseholdId: String? = null): Boolean {
         val barangayId = userSessionManager?.getBarangayId().orEmpty()
         if (barangayId.isBlank()) return false
-        return householdDao.getHouseholdByCode(householdCode, barangayId) != null
+        val existing = householdDao.getHouseholdByCode(householdCode, barangayId)
+        if (existing == null) return false
+        return if (excludeHouseholdId != null) existing.householdId != excludeHouseholdId else true
     }
 }

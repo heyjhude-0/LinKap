@@ -1,4 +1,3 @@
-
 package com.group13.linkap
 
 import android.os.Bundle
@@ -15,14 +14,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.group13.linkap.data.repository.AuthRepository
+import com.group13.linkap.di.AppModule
 import com.group13.linkap.ui.screens.home.HomeScreen
 import com.group13.linkap.ui.screens.login.LoginScreen
+import com.group13.linkap.ui.screens.staff.StaffHomeScreen
 import com.group13.linkap.ui.theme.LinKapTheme
 
 enum class AppStartState {
     CHECKING,
     LOGIN,
-    HOME,
+    HOME_BHW,
+    HOME_STAFF,
     ERROR
 }
 
@@ -46,16 +48,26 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf<String?>(null)
                 }
 
+                fun routeUserHome() {
+                    val sessionManager = AppModule.provideUserSessionManager(applicationContext)
+                    val role = sessionManager.getRole()
+                    startState = if (role == "STAFF") {
+                        AppStartState.HOME_STAFF
+                    } else {
+                        AppStartState.HOME_BHW
+                    }
+                }
+
                 fun validateSession() {
                     startState = AppStartState.CHECKING
                     sessionError = null
 
                     authRepository.validateCurrentSession { result ->
                         result.onSuccess { user ->
-                            startState = if (user != null) {
-                                AppStartState.HOME
+                            if (user != null) {
+                                routeUserHome()
                             } else {
-                                AppStartState.LOGIN
+                                startState = AppStartState.LOGIN
                             }
                         }
 
@@ -88,13 +100,22 @@ class MainActivity : ComponentActivity() {
                     AppStartState.LOGIN -> {
                         LoginScreen(
                             onLoginSuccess = {
-                                startState = AppStartState.HOME
+                                routeUserHome()
                             }
                         )
                     }
 
-                    AppStartState.HOME -> {
+                    AppStartState.HOME_BHW -> {
                         HomeScreen(
+                            onLogout = {
+                                authRepository.signOut()
+                                startState = AppStartState.LOGIN
+                            }
+                        )
+                    }
+
+                    AppStartState.HOME_STAFF -> {
+                        StaffHomeScreen(
                             onLogout = {
                                 authRepository.signOut()
                                 startState = AppStartState.LOGIN

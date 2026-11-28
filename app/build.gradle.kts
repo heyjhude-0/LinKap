@@ -84,4 +84,7 @@ dependencies {
 
     // Location
     implementation(libs.playServicesLocation)
+
+    // ZXing for QR Code generation
+    implementation("com.google.zxing:core:3.5.3")
 }

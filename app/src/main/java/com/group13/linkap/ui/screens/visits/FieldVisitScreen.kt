@@ -411,6 +411,19 @@ fun FieldVisitScreen(
                 }
             }
 
+            if (household?.isArchived == true) {
+                Text(
+                    text = "This household is archived. Field visits cannot be recorded for archived households.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StatusError,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StatusError.copy(alpha = 0.12f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+
             // Change household
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
@@ -892,7 +905,7 @@ fun FieldVisitScreen(
                                     lng
                                 )
                             },
-                            enabled = !isSaving && visitHouseholdId != null,
+                            enabled = !isSaving && visitHouseholdId != null && household?.isArchived != true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),

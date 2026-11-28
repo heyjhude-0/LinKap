@@ -67,6 +67,12 @@ object AppModule {
         }
     }
 
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE households ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     fun provideDatabase(context: Context): AppDatabase {
         return database ?: synchronized(this) {
             database ?: Room.databaseBuilder(
@@ -74,7 +80,7 @@ object AppModule {
                 AppDatabase::class.java,
                 "linkap_database"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also {
                     database = it

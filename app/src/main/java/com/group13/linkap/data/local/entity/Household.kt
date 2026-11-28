@@ -18,6 +18,7 @@ data class Household(
 
     val barangayId: String = "",
     val syncStatus: String = "PENDING",
+    val isArchived: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val lastSyncedAt: Long? = null

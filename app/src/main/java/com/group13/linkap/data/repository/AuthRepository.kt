@@ -5,8 +5,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.group13.linkap.di.AppModule
 import com.group13.linkap.data.model.UserProfile
+import com.group13.linkap.di.AppModule
 
 class AuthRepository(
     private val context: Context? = null,
@@ -53,11 +53,11 @@ class AuthRepository(
                                 )
                             }
 
-                            role != "BHW" -> {
+                            role != "BHW" && role != "STAFF" -> {
                                 signOut()
                                 onResult(
                                     Result.failure(
-                                        Exception("This account does not have BHW access.")
+                                        Exception("This account is not authorized as BHW or Staff.")
                                     )
                                 )
                             }
@@ -81,7 +81,7 @@ class AuthRepository(
                             }
 
                             else -> {
-                                sessionManager?.saveSession(user.uid, barangayId)
+                                sessionManager?.saveSession(user.uid, barangayId, role.orEmpty())
                                 context?.let { performLegacyBackfillIfNeeded(it, barangayId) }
                                 onResult(Result.success(user))
                             }
@@ -146,11 +146,11 @@ class AuthRepository(
 
                 if (
                     document.exists() &&
-                    role == "BHW" &&
+                    (role == "BHW" || role == "STAFF") &&
                     isActive == true &&
                     barangayId.isNotBlank()
                 ) {
-                    sessionManager?.saveSession(user.uid, barangayId)
+                    sessionManager?.saveSession(user.uid, barangayId, role.orEmpty())
                     context?.let { performLegacyBackfillIfNeeded(it, barangayId) }
                     onResult(Result.success(user))
                 } else {
@@ -199,7 +199,6 @@ class AuthRepository(
             }
         }
     }
-
 
     fun getCurrentUserProfile(
         onResult: (Result<UserProfile>) -> Unit
@@ -273,5 +272,4 @@ class AuthRepository(
                 onResult(Result.failure(exception))
             }
     }
-
 }
