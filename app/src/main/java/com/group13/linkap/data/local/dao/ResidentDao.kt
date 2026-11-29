@@ -24,10 +24,13 @@ interface ResidentDao {
     @Delete
     suspend fun deleteResident(resident: Resident)
 
-    @Query("SELECT * FROM residents WHERE barangayId = :barangayId ORDER BY lastName ASC")
+    @Query("SELECT * FROM residents WHERE barangayId = :barangayId AND isActive = 1 ORDER BY lastName ASC")
     fun getAllResidents(barangayId: String): Flow<List<Resident>>
 
-    @Query("SELECT * FROM residents WHERE householdId = :householdId AND barangayId = :barangayId ORDER BY lastName ASC")
+    @Query("SELECT * FROM residents WHERE barangayId = :barangayId AND isActive = 0 ORDER BY lastName ASC")
+    fun getArchivedResidents(barangayId: String): Flow<List<Resident>>
+
+    @Query("SELECT * FROM residents WHERE householdId = :householdId AND barangayId = :barangayId AND isActive = 1 ORDER BY lastName ASC")
     fun getResidentsByHousehold(householdId: String, barangayId: String): Flow<List<Resident>>
 
     @Query("SELECT * FROM residents WHERE residentId = :residentId AND barangayId = :barangayId")
@@ -41,4 +44,7 @@ interface ResidentDao {
 
     @Query("UPDATE residents SET syncStatus = :status, lastSyncedAt = :lastSyncedAt WHERE residentId = :residentId")
     suspend fun updateSyncStatus(residentId: String, status: String, lastSyncedAt: Long? = System.currentTimeMillis())
+
+    @Query("UPDATE residents SET isActive = :isActive, syncStatus = 'PENDING', updatedAt = :updatedAt WHERE residentId = :residentId")
+    suspend fun updateArchiveStatus(residentId: String, isActive: Boolean, updatedAt: Long = System.currentTimeMillis())
 }

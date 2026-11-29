@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -360,14 +361,59 @@ fun HomeScreen(
                 QrScannerScreen(
                     onBackClick = { showScanner = false },
                     onQrCodeScanned = { qrValue ->
-                        householdViewModel.loadHousehold(qrValue)
                         showScanner = false
+                        val activeBarangayId = AppModule.provideUserSessionManager(context).getBarangayId()
 
-                        if (isVisitScan) {
-                            visitHouseholdId = qrValue
+                        val matched = households.find {
+                            it.householdId == qrValue || it.householdCode.equals(qrValue, ignoreCase = true)
+                        }
+
+                        if (matched == null) {
                             scannedHouseholdId = null
+                            Toast.makeText(
+                                context,
+                                "Household not found in local records. Ensure sync is up to date.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else if (matched.barangayId.isNotBlank() && matched.barangayId != activeBarangayId) {
+                            scannedHouseholdId = null
+                            Toast.makeText(
+                                context,
+                                "Access denied: Household belongs to another barangay (${matched.barangay}).",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else if (matched.isArchived) {
+                            scannedHouseholdId = matched.householdId
+                            householdViewModel.loadHousehold(matched.householdId)
+                            if (isVisitScan) {
+                                visitHouseholdId = matched.householdId
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Notice: Household '${matched.householdCode}' is archived.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         } else {
-                            scannedHouseholdId = qrValue
+                            householdViewModel.loadHousehold(matched.householdId)
+
+                            if (isVisitScan) {
+                                visitHouseholdId = matched.householdId
+                                scannedHouseholdId = null
+                                Toast.makeText(
+                                    context,
+                                    "Selected household '${matched.householdCode}' for Field Visit.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                selectedHouseholdDetails = matched
+                                scannedHouseholdId = matched.householdId
+                                Toast.makeText(
+                                    context,
+                                    "Opened Household Details for '${matched.householdCode}'.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     }
                 )
@@ -537,6 +583,11 @@ fun HomeScreen(
                             )
                         },
                         onClose = { scannedHouseholdId = null },
+                        onClick = {
+                            selectedHousehold?.let { h ->
+                                selectedHouseholdDetails = h
+                            }
+                        },
                         colors = colors
                     )
                     Spacer(modifier = Modifier.height(20.dp))
@@ -735,10 +786,13 @@ private fun VisitTabSwitch(
 private fun ScannedHouseholdCard(
     household: ScannedHouseholdInfo?,
     onClose: () -> Unit,
+    onClick: () -> Unit = {},
     colors: HomeColors
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),

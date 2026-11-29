@@ -39,20 +39,17 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MedicalServices
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -71,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -91,13 +88,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.group13.linkap.data.local.entity.FollowUp
 import com.group13.linkap.data.local.entity.Household
 import com.group13.linkap.data.local.entity.Resident
+import com.group13.linkap.data.local.entity.Visit
+import com.group13.linkap.data.model.UserProfile
 import com.group13.linkap.data.repository.AuthRepository
 import com.group13.linkap.di.AppModule
 import com.group13.linkap.sync.FirestoreSyncEngine
 import com.group13.linkap.ui.components.LinKapTopBar
-import com.group13.linkap.ui.screens.followups.FollowUpScreen
 import com.group13.linkap.ui.screens.followups.FollowUpViewModel
 import com.group13.linkap.ui.screens.followups.FollowUpViewModelFactory
 import com.group13.linkap.ui.screens.households.HouseholdViewModel
@@ -105,18 +104,15 @@ import com.group13.linkap.ui.screens.households.HouseholdViewModelFactory
 import com.group13.linkap.ui.screens.profile.ProfileScreen
 import com.group13.linkap.ui.screens.profile.ProfileViewModel
 import com.group13.linkap.ui.screens.profile.ProfileViewModelFactory
-import com.group13.linkap.ui.screens.visits.VisitHistoryScreen
+import com.group13.linkap.ui.screens.visits.VisitDetailsScreen
+import com.group13.linkap.ui.screens.visits.VisitDetailsViewModel
+import com.group13.linkap.ui.screens.visits.VisitDetailsViewModelFactory
 import com.group13.linkap.ui.screens.visits.VisitHistoryViewModel
 import com.group13.linkap.ui.screens.visits.VisitHistoryViewModelFactory
 import com.group13.linkap.ui.theme.GreenPrimary
 import com.group13.linkap.ui.theme.Inter
-import com.group13.linkap.ui.theme.StatusError
 import com.group13.linkap.ui.theme.StatusWarning
-import com.group13.linkap.util.LocationHelper
-import com.group13.linkap.util.LocationResult
-import com.group13.linkap.util.QrCodeGenerator
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 enum class StaffNavItem(val title: String, val icon: ImageVector) {
     DASHBOARD("Overview", Icons.Default.Dashboard),
@@ -125,7 +121,6 @@ enum class StaffNavItem(val title: String, val icon: ImageVector) {
     VISITS("Visits", Icons.Default.MedicalServices),
     FOLLOW_UPS("Follow-ups", Icons.AutoMirrored.Filled.Assignment),
     BHWS("BHWs", Icons.Default.Group),
-    REPORTS("Reports", Icons.Default.Analytics),
     PROFILE("Profile", Icons.Default.Person)
 }
 
@@ -141,16 +136,26 @@ fun StaffHomeScreen(
 
     val householdRepo = remember(context) { AppModule.provideHouseholdRepository(context) }
     val residentRepo = remember(context) { AppModule.provideResidentRepository(context) }
+    val followUpRepo = remember(context) { AppModule.provideFollowUpRepository(context) }
+    val bhwRepo = remember { AppModule.provideBhwManagementRepository() }
     val sessionManager = remember(context) { AppModule.provideUserSessionManager(context) }
+
+    val activeBarangayId = sessionManager.getBarangayId()
 
     val householdViewModel: HouseholdViewModel = viewModel(
         factory = HouseholdViewModelFactory(householdRepo, residentRepo)
     )
     val followUpViewModel: FollowUpViewModel = viewModel(
-        factory = FollowUpViewModelFactory(AppModule.provideFollowUpRepository(context))
+        factory = FollowUpViewModelFactory(followUpRepo)
+    )
+    val bhwViewModel: BhwManagementViewModel = viewModel(
+        factory = BhwManagementViewModelFactory(bhwRepo)
     )
     val visitHistoryViewModel: VisitHistoryViewModel = viewModel(
         factory = VisitHistoryViewModelFactory(AppModule.provideVisitRepository(context))
+    )
+    val visitDetailsViewModel: VisitDetailsViewModel = viewModel(
+        factory = VisitDetailsViewModelFactory(AppModule.provideVisitRepository(context))
     )
     val profileViewModel: ProfileViewModel = viewModel(
         factory = ProfileViewModelFactory(AuthRepository(context))
@@ -161,21 +166,56 @@ fun StaffHomeScreen(
     val followUps by followUpViewModel.followUps.collectAsState()
     val visits by visitHistoryViewModel.visits.collectAsState(initial = emptyList())
     val allResidents by remember(context) { residentRepo.getAllResidents() }.collectAsState(initial = emptyList())
+    val archivedResidents by remember(residentRepo) { residentRepo.getArchivedResidents() }.collectAsState(initial = emptyList())
+    val bhwProfiles by bhwViewModel.bhwProfiles.collectAsState()
+    val isLoadingBhws by bhwViewModel.isLoading.collectAsState()
+    val bhwErrorMessage by bhwViewModel.errorMessage.collectAsState()
+
+    LaunchedEffect(activeBarangayId) {
+        if (activeBarangayId.isNotBlank()) {
+            bhwViewModel.loadBhwProfiles(activeBarangayId)
+        }
+    }
 
     val selectedResidents by householdViewModel.selectedResidents.collectAsState()
+    val visitResidents by visitDetailsViewModel.residents.collectAsState()
+    val isLoadingVisitResidents by visitDetailsViewModel.isLoading.collectAsState()
 
     var householdSearchQuery by remember { mutableStateOf("") }
     var selectedTabType by remember { mutableStateOf("ACTIVE") }
     var selectedSyncFilter by remember { mutableStateOf("ALL") }
     var selectedSort by remember { mutableStateOf("CODE_ASC") }
     var selectedStaffHousehold by remember { mutableStateOf<Household?>(null) }
+    var selectedStaffVisit by remember { mutableStateOf<Visit?>(null) }
 
+    // Household Dialog States
     var showRegisterDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showArchiveDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var qrHouseholdTarget by remember { mutableStateOf<Household?>(null) }
+
+    // Resident Dialog States
+    var showRegisterResidentDialog by remember { mutableStateOf(false) }
+    var registerResidentHouseholdId by remember { mutableStateOf<String?>(null) }
+    var showEditResidentDialog by remember { mutableStateOf(false) }
+    var targetResidentForAction by remember { mutableStateOf<Resident?>(null) }
+    var showInspectResidentDialog by remember { mutableStateOf(false) }
+    var showArchiveResidentDialog by remember { mutableStateOf(false) }
+    var showRestoreResidentDialog by remember { mutableStateOf(false) }
+
+    // Follow-up Dialog States
+    var showRegisterFollowUpDialog by remember { mutableStateOf(false) }
+    var showEditFollowUpDialog by remember { mutableStateOf(false) }
+    var showCancelFollowUpDialog by remember { mutableStateOf(false) }
+    var targetFollowUpForAction by remember { mutableStateOf<FollowUp?>(null) }
+
+    // BHW Dialog States
+    var targetBhwForAction by remember { mutableStateOf<UserProfile?>(null) }
+    var showInspectBhwDialog by remember { mutableStateOf(false) }
+    var showDeactivateBhwDialog by remember { mutableStateOf(false) }
+    var showActivateBhwDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -333,6 +373,14 @@ fun StaffHomeScreen(
                                             onViewQrClick = {
                                                 qrHouseholdTarget = selectedStaffHousehold
                                                 showQrDialog = true
+                                            },
+                                            onAddResidentClick = {
+                                                registerResidentHouseholdId = selectedStaffHousehold!!.householdId
+                                                showRegisterResidentDialog = true
+                                            },
+                                            onInspectResidentClick = { resident ->
+                                                targetResidentForAction = resident
+                                                showInspectResidentDialog = true
                                             },
                                             colors = colors
                                         )
@@ -552,57 +600,56 @@ fun StaffHomeScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp)
                                 ) {
-                                    Text(
-                                        text = "Barangay Residents (${allResidents.size})",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = colors.primary
+                                    StaffResidentsContent(
+                                        activeResidents = allResidents,
+                                        archivedResidents = archivedResidents,
+                                        households = households,
+                                        isWide = isWide,
+                                        onRegisterClick = {
+                                            registerResidentHouseholdId = null
+                                            showRegisterResidentDialog = true
+                                        },
+                                        onResidentClick = { resident ->
+                                            targetResidentForAction = resident
+                                            showInspectResidentDialog = true
+                                        },
+                                        colors = colors
                                     )
-                                    if (allResidents.isEmpty()) {
-                                        Text(
-                                            text = "No residents registered in this barangay.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.textSecondary
-                                        )
-                                    } else {
-                                        if (isWide) {
-                                            val chunks = allResidents.chunked(2)
-                                            chunks.forEach { pair ->
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                ) {
-                                                    pair.forEach { resident ->
-                                                        StaffResidentCard(resident, colors, Modifier.weight(1f))
-                                                    }
-                                                    if (pair.size == 1) {
-                                                        Spacer(modifier = Modifier.weight(1f))
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            allResidents.forEach { resident ->
-                                                StaffResidentCard(resident, colors, Modifier.fillMaxWidth())
-                                            }
-                                        }
-                                    }
                                 }
                             }
 
                             StaffNavItem.VISITS -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp)
-                                ) {
-                                    VisitHistoryScreen(
-                                        visits = visits,
-                                        households = households,
-                                        onVisitClick = {}
-                                    )
+                                if (selectedStaffVisit != null) {
+                                    val matchedH = households.find { it.householdId == selectedStaffVisit!!.householdId }
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        VisitDetailsScreen(
+                                            visit = selectedStaffVisit!!,
+                                            household = matchedH,
+                                            residents = visitResidents,
+                                            isLoadingResidents = isLoadingVisitResidents,
+                                            onBackClick = { selectedStaffVisit = null }
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp)
+                                    ) {
+                                        StaffVisitsContent(
+                                            visits = visits,
+                                            households = households,
+                                            isWide = isWide,
+                                            onVisitClick = { visit ->
+                                                visitDetailsViewModel.loadResidents(visit.visitId)
+                                                selectedStaffVisit = visit
+                                            },
+                                            colors = colors
+                                        )
+                                    }
                                 }
                             }
 
@@ -613,16 +660,33 @@ fun StaffHomeScreen(
                                         .verticalScroll(rememberScrollState())
                                         .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp)
                                 ) {
-                                    FollowUpScreen(
+                                    StaffFollowUpsContent(
                                         followUps = followUps,
                                         households = households,
-                                        onAddClick = {},
-                                        onComplete = { followUp ->
-                                            followUpViewModel.updateFollowUp(followUp)
+                                        isWide = isWide,
+                                        onAddClick = {
+                                            showRegisterFollowUpDialog = true
                                         },
-                                        onDelete = { followUp ->
-                                            followUpViewModel.deleteFollowUp(followUp)
-                                        }
+                                        onCompleteClick = { followUp ->
+                                            followUpViewModel.updateFollowUp(
+                                                followUp.copy(
+                                                    status = "COMPLETED",
+                                                    syncStatus = "PENDING",
+                                                    updatedAt = System.currentTimeMillis()
+                                                )
+                                            )
+                                            Toast.makeText(context, "Follow-up marked as completed.", Toast.LENGTH_SHORT).show()
+                                            scope.launch { FirestoreSyncEngine(context).performSync() }
+                                        },
+                                        onEditClick = { followUp ->
+                                            targetFollowUpForAction = followUp
+                                            showEditFollowUpDialog = true
+                                        },
+                                        onCancelClick = { followUp ->
+                                            targetFollowUpForAction = followUp
+                                            showCancelFollowUpDialog = true
+                                        },
+                                        colors = colors
                                     )
                                 }
                             }
@@ -632,100 +696,31 @@ fun StaffHomeScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                        .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp)
                                 ) {
-                                    Text(
-                                        text = "BHW Management",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = colors.primary
-                                    )
-                                    Text(
-                                        text = "Barangay Health Workers assigned to your barangay.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textSecondary
-                                    )
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = colors.surface),
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, colors.border)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Badge,
-                                                    contentDescription = null,
-                                                    tint = colors.primary,
-                                                    modifier = Modifier.size(24.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(12.dp))
-                                                Text(
-                                                    text = "Assigned Health Workers",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = colors.textPrimary
-                                                )
+                                    StaffBhwContent(
+                                        bhwProfiles = bhwProfiles,
+                                        isLoading = isLoadingBhws,
+                                        errorMessage = bhwErrorMessage,
+                                        isWide = isWide,
+                                        onBhwClick = { bhw ->
+                                            targetBhwForAction = bhw
+                                            showInspectBhwDialog = true
+                                        },
+                                        onToggleStatusClick = { bhw ->
+                                            targetBhwForAction = bhw
+                                            if (bhw.isActive) {
+                                                showDeactivateBhwDialog = true
+                                            } else {
+                                                showActivateBhwDialog = true
                                             }
-                                            Text(
-                                                text = "All BHW activities and visits in this barangay are synchronized in real time.",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.textSecondary
-                                            )
-                                        }
-                                    }
+                                        },
+                                        colors = colors
+                                    )
                                 }
                             }
 
-                            StaffNavItem.REPORTS -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = if (isWide) 28.dp else 20.dp, vertical = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    Text(
-                                        text = "Barangay Health Reports",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = colors.primary
-                                    )
-                                    Text(
-                                        text = "Summary statistics and performance metrics.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textSecondary
-                                    )
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = colors.surface),
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, colors.border)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "Monthly Visit Summary",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = colors.textPrimary
-                                            )
-                                            Text(
-                                                text = "Total Visits Recorded: ${visits.size}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.textSecondary
-                                            )
-                                            Text(
-                                                text = "Active Households Covered: ${households.size}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.textSecondary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+
 
                             StaffNavItem.PROFILE -> {
                                 Column(
@@ -747,7 +742,7 @@ fun StaffHomeScreen(
         }
     }
 
-    // Dialog: Registration (Stage 1)
+    // Household Dialogs
     if (showRegisterDialog) {
         StaffRegisterHouseholdDialog(
             onDismiss = { showRegisterDialog = false },
@@ -765,7 +760,6 @@ fun StaffHomeScreen(
         )
     }
 
-    // Dialog: Edit Household (Stage 2)
     if (showEditDialog && selectedStaffHousehold != null) {
         StaffEditHouseholdDialog(
             household = selectedStaffHousehold!!,
@@ -783,7 +777,6 @@ fun StaffHomeScreen(
         )
     }
 
-    // Dialog: Archive Confirmation (Stage 3)
     if (showArchiveDialog && selectedStaffHousehold != null) {
         AlertDialog(
             onDismissRequest = { showArchiveDialog = false },
@@ -822,7 +815,6 @@ fun StaffHomeScreen(
         )
     }
 
-    // Dialog: Restore Confirmation (Stage 3)
     if (showRestoreDialog && selectedStaffHousehold != null) {
         AlertDialog(
             onDismissRequest = { showRestoreDialog = false },
@@ -861,7 +853,6 @@ fun StaffHomeScreen(
         )
     }
 
-    // Dialog: QR Code Display & Native Sharing (Stage 4)
     if (showQrDialog && qrHouseholdTarget != null) {
         StaffHouseholdQrDialog(
             household = qrHouseholdTarget!!,
@@ -872,445 +863,226 @@ fun StaffHomeScreen(
             colors = colors
         )
     }
-}
 
-@Composable
-private fun StaffRegisterHouseholdDialog(
-    onDismiss: () -> Unit,
-    onSuccess: (Household) -> Unit,
-    householdRepo: com.group13.linkap.data.repository.HouseholdRepository,
-    sessionManager: com.group13.linkap.data.local.UserSessionManager,
-    colors: StaffColors
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var code by remember { mutableStateOf("") }
-    var purok by remember { mutableStateOf("") }
-    var street by remember { mutableStateOf("") }
-    val assignedBarangayId = sessionManager.getBarangayId()
-    val displayBarangay = assignedBarangayId.ifBlank { "Alangilan" }.replaceFirstChar { it.uppercase() }
-
-    var latitude by remember { mutableStateOf<Double?>(null) }
-    var longitude by remember { mutableStateOf<Double?>(null) }
-    var isCapturingGps by remember { mutableStateOf(false) }
-    var gpsStatus by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var isSubmitting by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(20.dp),
-        title = { Text("Register New Household", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it; errorMsg = null },
-                    label = { Text("Household Code *") },
-                    placeholder = { Text("e.g. HH-015") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = purok,
-                    onValueChange = { purok = it; errorMsg = null },
-                    label = { Text("Purok *") },
-                    placeholder = { Text("e.g. Purok 1") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = street,
-                    onValueChange = { street = it },
-                    label = { Text("Street / Sitio (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = displayBarangay,
-                    onValueChange = {},
-                    readOnly = true,
-                    enabled = false,
-                    label = { Text("Assigned Barangay") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                // GPS Location Capture Button
-                OutlinedButton(
-                    onClick = {
-                        isCapturingGps = true
-                        gpsStatus = "Capturing GPS location..."
-                        LocationHelper.fetchCurrentLocation(context) { locRes ->
-                            isCapturingGps = false
-                            when (locRes) {
-                                is LocationResult.Success -> {
-                                    latitude = locRes.latitude
-                                    longitude = locRes.longitude
-                                    gpsStatus = "GPS Captured: ${String.format("%.4f", locRes.latitude)}, ${String.format("%.4f", locRes.longitude)}"
-                                }
-                                is LocationResult.Error -> {
-                                    gpsStatus = "Location unavailable. Saved without coordinates."
-                                }
-                            }
-                        }
-                    },
-                    enabled = !isCapturingGps,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (isCapturingGps) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    } else {
-                        Icon(imageVector = Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(if (isCapturingGps) "Capturing..." else if (latitude != null) "Recapture Location" else "Capture GPS Location")
+    // Resident Dialogs
+    if (showRegisterResidentDialog) {
+        StaffRegisterResidentDialog(
+            initialHouseholdId = registerResidentHouseholdId,
+            households = households,
+            onDismiss = { showRegisterResidentDialog = false },
+            onSuccess = {
+                showRegisterResidentDialog = false
+                if (selectedStaffHousehold != null) {
+                    householdViewModel.loadHousehold(selectedStaffHousehold!!.householdId)
                 }
-
-                gpsStatus?.let {
-                    Text(it, fontFamily = Inter, fontSize = 12.sp, color = if (latitude != null) colors.primary else colors.textSecondary)
-                }
-
-                errorMsg?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = StatusError)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSubmitting,
-                onClick = {
-                    val trimmedCode = code.trim()
-                    val trimmedPurok = purok.trim()
-                    val trimmedStreet = street.trim()
-
-                    if (trimmedCode.isBlank()) {
-                        errorMsg = "Please enter a household code."
-                        return@Button
-                    }
-                    if (trimmedPurok.isBlank()) {
-                        errorMsg = "Please enter the purok."
-                        return@Button
-                    }
-
-                    isSubmitting = true
-                    scope.launch {
-                        val isDuplicate = householdRepo.isHouseholdCodeTaken(trimmedCode)
-                        if (isDuplicate) {
-                            errorMsg = "Household code '$trimmedCode' already exists in this barangay."
-                            isSubmitting = false
-                            return@launch
-                        }
-
-                        val now = System.currentTimeMillis()
-                        val newHousehold = Household(
-                            householdId = UUID.randomUUID().toString(),
-                            householdCode = trimmedCode,
-                            purok = trimmedPurok,
-                            street = trimmedStreet.ifBlank { null },
-                            barangay = displayBarangay,
-                            latitude = latitude,
-                            longitude = longitude,
-                            barangayId = assignedBarangayId,
-                            syncStatus = "PENDING",
-                            isArchived = false,
-                            createdAt = now,
-                            updatedAt = now
-                        )
-
-                        householdRepo.insertHousehold(newHousehold)
-                        isSubmitting = false
-                        onSuccess(newHousehold)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = colors.onPrimary, strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(if (isSubmitting) "Saving..." else "Register Household")
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !isSubmitting, onClick = onDismiss) {
-                Text("Cancel", color = colors.primary)
-            }
-        }
-    )
-}
-
-@Composable
-private fun StaffEditHouseholdDialog(
-    household: Household,
-    onDismiss: () -> Unit,
-    onSuccess: (Household) -> Unit,
-    householdRepo: com.group13.linkap.data.repository.HouseholdRepository,
-    colors: StaffColors
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var code by remember { mutableStateOf(household.householdCode) }
-    var purok by remember { mutableStateOf(household.purok) }
-    var street by remember { mutableStateOf(household.street.orEmpty()) }
-    var latitude by remember { mutableStateOf(household.latitude) }
-    var longitude by remember { mutableStateOf(household.longitude) }
-    var isCapturingGps by remember { mutableStateOf(false) }
-    var gpsStatus by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var isUpdating by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = { if (!isUpdating) onDismiss() },
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(20.dp),
-        title = { Text("Edit Household Information", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it; errorMsg = null },
-                    label = { Text("Household Code *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = purok,
-                    onValueChange = { purok = it; errorMsg = null },
-                    label = { Text("Purok *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = street,
-                    onValueChange = { street = it },
-                    label = { Text("Street / Sitio (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                // GPS Recapture
-                OutlinedButton(
-                    onClick = {
-                        isCapturingGps = true
-                        gpsStatus = "Capturing GPS location..."
-                        LocationHelper.fetchCurrentLocation(context) { locRes ->
-                            isCapturingGps = false
-                            when (locRes) {
-                                is LocationResult.Success -> {
-                                    latitude = locRes.latitude
-                                    longitude = locRes.longitude
-                                    gpsStatus = "GPS Updated: ${String.format("%.4f", locRes.latitude)}, ${String.format("%.4f", locRes.longitude)}"
-                                }
-                                is LocationResult.Error -> {
-                                    gpsStatus = "Location unavailable."
-                                }
-                            }
-                        }
-                    },
-                    enabled = !isCapturingGps,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (isCapturingGps) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    } else {
-                        Icon(imageVector = Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(if (isCapturingGps) "Capturing..." else "Update GPS Location")
-                }
-
-                gpsStatus?.let {
-                    Text(it, fontFamily = Inter, fontSize = 12.sp, color = colors.primary)
-                }
-
-                errorMsg?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = StatusError)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isUpdating,
-                onClick = {
-                    val trimmedCode = code.trim()
-                    val trimmedPurok = purok.trim()
-                    val trimmedStreet = street.trim()
-
-                    if (trimmedCode.isBlank()) {
-                        errorMsg = "Please enter a household code."
-                        return@Button
-                    }
-                    if (trimmedPurok.isBlank()) {
-                        errorMsg = "Please enter the purok."
-                        return@Button
-                    }
-
-                    isUpdating = true
-                    scope.launch {
-                        val isDuplicate = householdRepo.isHouseholdCodeTaken(trimmedCode, excludeHouseholdId = household.householdId)
-                        if (isDuplicate) {
-                            errorMsg = "Household code '$trimmedCode' is taken by another household."
-                            isUpdating = false
-                            return@launch
-                        }
-
-                        val updated = household.copy(
-                            householdCode = trimmedCode,
-                            purok = trimmedPurok,
-                            street = trimmedStreet.ifBlank { null },
-                            latitude = latitude,
-                            longitude = longitude,
-                            syncStatus = "PENDING",
-                            updatedAt = System.currentTimeMillis()
-                        )
-
-                        householdRepo.updateHousehold(updated)
-                        isUpdating = false
-                        onSuccess(updated)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
-            ) {
-                if (isUpdating) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = colors.onPrimary, strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(if (isUpdating) "Saving..." else "Save Changes")
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !isUpdating, onClick = onDismiss) {
-                Text("Cancel", color = colors.primary)
-            }
-        }
-    )
-}
-
-@Composable
-private fun StaffHouseholdQrDialog(
-    household: Household,
-    onDismiss: () -> Unit,
-    colors: StaffColors
-) {
-    val context = LocalContext.current
-    val qrBitmap = remember(household.householdId) {
-        QrCodeGenerator.generateQrBitmap(household.householdId, size = 600)
+            },
+            residentRepo = residentRepo,
+            colors = colors
+        )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(20.dp),
-        title = {
-            Text("Household QR Code", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Card(
-                    modifier = Modifier.padding(8.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.5.dp, colors.primary)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "LinKap Health System",
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = GreenPrimary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Image(
-                            bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "Household QR Code",
-                            modifier = Modifier.size(200.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = household.householdCode,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.Black
-                        )
-                        Text(
-                            text = "Purok ${household.purok} · Barangay ${household.barangay}",
-                            fontFamily = Inter,
-                            fontSize = 12.sp,
-                            color = Color.DarkGray
-                        )
-                    }
+    if (showEditResidentDialog && targetResidentForAction != null) {
+        StaffEditResidentDialog(
+            resident = targetResidentForAction!!,
+            onDismiss = { showEditResidentDialog = false },
+            onSuccess = {
+                showEditResidentDialog = false
+                targetResidentForAction = null
+                if (selectedStaffHousehold != null) {
+                    householdViewModel.loadHousehold(selectedStaffHousehold!!.householdId)
                 }
+            },
+            residentRepo = residentRepo,
+            colors = colors
+        )
+    }
 
+    if (showInspectResidentDialog && targetResidentForAction != null) {
+        val matchedCode = households.find { it.householdId == targetResidentForAction!!.householdId }?.householdCode ?: "Unknown"
+        StaffResidentInspectionDialog(
+            resident = targetResidentForAction!!,
+            householdCode = matchedCode,
+            onDismiss = { showInspectResidentDialog = false },
+            onEditClick = {
+                showEditResidentDialog = true
+            },
+            onArchiveClick = {
+                showArchiveResidentDialog = true
+            },
+            onRestoreClick = {
+                showRestoreResidentDialog = true
+            },
+            colors = colors
+        )
+    }
+
+    if (showArchiveResidentDialog && targetResidentForAction != null) {
+        AlertDialog(
+            onDismissRequest = { showArchiveResidentDialog = false },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Archive Resident", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary) },
+            text = {
                 Text(
-                    text = "BHWs can scan this QR code to quickly locate household records and save field visits.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    textAlign = TextAlign.Center
+                    text = "Are you sure you want to archive resident \"${targetResidentForAction!!.firstName} ${targetResidentForAction!!.lastName}\"?\n\nThey will be moved to the Archived list. All historical visits and follow-up records will be safely retained.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
                 )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val residentId = targetResidentForAction!!.residentId
+                        showArchiveResidentDialog = false
+                        targetResidentForAction = null
+                        scope.launch {
+                            residentRepo.archiveResident(residentId)
+                            Toast.makeText(context, "Resident archived.", Toast.LENGTH_SHORT).show()
+                            if (selectedStaffHousehold != null) {
+                                householdViewModel.loadHousehold(selectedStaffHousehold!!.householdId)
+                            }
+                            FirestoreSyncEngine(context).performSync()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusWarning, contentColor = Color.White)
+                ) {
+                    Text("Archive")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveResidentDialog = false }) {
+                    Text("Cancel", color = colors.primary)
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    QrCodeGenerator.shareQrCode(
-                        context = context,
-                        householdCode = household.householdCode,
-                        purok = household.purok,
-                        barangay = household.barangay,
-                        bitmap = qrBitmap
-                    )
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
-            ) {
-                Icon(imageVector = Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Share QR Code")
+        )
+    }
+
+    if (showRestoreResidentDialog && targetResidentForAction != null) {
+        AlertDialog(
+            onDismissRequest = { showRestoreResidentDialog = false },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Restore Resident", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary) },
+            text = {
+                Text(
+                    text = "Restore resident \"${targetResidentForAction!!.firstName} ${targetResidentForAction!!.lastName}\" back to active status?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val residentId = targetResidentForAction!!.residentId
+                        showRestoreResidentDialog = false
+                        targetResidentForAction = null
+                        scope.launch {
+                            residentRepo.restoreResident(residentId)
+                            Toast.makeText(context, "Resident restored.", Toast.LENGTH_SHORT).show()
+                            if (selectedStaffHousehold != null) {
+                                householdViewModel.loadHousehold(selectedStaffHousehold!!.householdId)
+                            }
+                            FirestoreSyncEngine(context).performSync()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreResidentDialog = false }) {
+                    Text("Cancel", color = colors.primary)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = colors.primary)
-            }
-        }
-    )
+        )
+    }
+
+    // Follow-up Dialogs
+    if (showRegisterFollowUpDialog) {
+        StaffRegisterFollowUpDialog(
+            households = households,
+            onDismiss = { showRegisterFollowUpDialog = false },
+            onSuccess = {
+                showRegisterFollowUpDialog = false
+            },
+            followUpRepo = followUpRepo,
+            colors = colors
+        )
+    }
+
+    if (showEditFollowUpDialog && targetFollowUpForAction != null) {
+        StaffEditFollowUpDialog(
+            followUp = targetFollowUpForAction!!,
+            onDismiss = { showEditFollowUpDialog = false },
+            onSuccess = {
+                showEditFollowUpDialog = false
+                targetFollowUpForAction = null
+            },
+            followUpRepo = followUpRepo,
+            colors = colors
+        )
+    }
+
+    if (showCancelFollowUpDialog && targetFollowUpForAction != null) {
+        StaffCancelFollowUpDialog(
+            followUp = targetFollowUpForAction!!,
+            onDismiss = { showCancelFollowUpDialog = false },
+            onSuccess = {
+                showCancelFollowUpDialog = false
+                targetFollowUpForAction = null
+            },
+            followUpRepo = followUpRepo,
+            colors = colors
+        )
+    }
+
+    // BHW Management Dialogs (Stage 4)
+    if (showInspectBhwDialog && targetBhwForAction != null) {
+        StaffBhwInspectionDialog(
+            bhw = targetBhwForAction!!,
+            onDismiss = { showInspectBhwDialog = false },
+            onDeactivateClick = {
+                showDeactivateBhwDialog = true
+            },
+            onActivateClick = {
+                showActivateBhwDialog = true
+            },
+            colors = colors
+        )
+    }
+
+    if (showDeactivateBhwDialog && targetBhwForAction != null) {
+        StaffBhwDeactivateDialog(
+            bhw = targetBhwForAction!!,
+            onDismiss = { showDeactivateBhwDialog = false },
+            onConfirm = {
+                val uid = targetBhwForAction!!.uid
+                showDeactivateBhwDialog = false
+                bhwViewModel.updateBhwStatus(uid, isActive = false, barangayId = activeBarangayId) { success, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+                targetBhwForAction = null
+            },
+            colors = colors
+        )
+    }
+
+    if (showActivateBhwDialog && targetBhwForAction != null) {
+        StaffBhwActivateDialog(
+            bhw = targetBhwForAction!!,
+            onDismiss = { showActivateBhwDialog = false },
+            onConfirm = {
+                val uid = targetBhwForAction!!.uid
+                showActivateBhwDialog = false
+                bhwViewModel.updateBhwStatus(uid, isActive = true, barangayId = activeBarangayId) { success, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+                targetBhwForAction = null
+            },
+            colors = colors
+        )
+    }
 }
 
 @Composable
@@ -1456,6 +1228,8 @@ private fun StaffHouseholdDetailsContent(
     onArchiveClick: () -> Unit,
     onRestoreClick: () -> Unit,
     onViewQrClick: () -> Unit,
+    onAddResidentClick: () -> Unit,
+    onInspectResidentClick: (Resident) -> Unit,
     colors: StaffColors
 ) {
     Column(
@@ -1703,27 +1477,45 @@ private fun StaffHouseholdDetailsContent(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(colors.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(18.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Household Members (${residents.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Household Members (${residents.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
+
+                    if (!household.isArchived) {
+                        Button(
+                            onClick = onAddResidentClick,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                        ) {
+                            Icon(imageVector = Icons.Default.Add, contentDescription = "Add Resident", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Member", fontSize = 12.sp)
+                        }
+                    }
                 }
 
                 if (residents.isEmpty()) {
@@ -1738,7 +1530,11 @@ private fun StaffHouseholdDetailsContent(
                         if (index > 0) {
                             Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border))
                         }
-                        StaffResidentRow(resident = resident, colors = colors)
+                        StaffResidentRow(
+                            resident = resident,
+                            colors = colors,
+                            onClick = { onInspectResidentClick(resident) }
+                        )
                     }
                 }
             }
@@ -1747,7 +1543,11 @@ private fun StaffHouseholdDetailsContent(
 }
 
 @Composable
-private fun StaffResidentRow(resident: Resident, colors: StaffColors) {
+private fun StaffResidentRow(
+    resident: Resident,
+    colors: StaffColors,
+    onClick: () -> Unit = {}
+) {
     val fullName = listOf(resident.firstName, resident.middleName.orEmpty(), resident.lastName)
         .filter { it.isNotBlank() }
         .joinToString(" ")
@@ -1760,6 +1560,7 @@ private fun StaffResidentRow(resident: Resident, colors: StaffColors) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1813,59 +1614,7 @@ private fun StaffResidentRow(resident: Resident, colors: StaffColors) {
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun StaffResidentCard(
-    resident: Resident,
-    colors: StaffColors,
-    modifier: Modifier = Modifier
-) {
-    val name = listOf(resident.firstName, resident.middleName.orEmpty(), resident.lastName)
-        .filter { it.isNotBlank() }
-        .joinToString(" ")
-
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, colors.border)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.People,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = "Role in Household: ${resident.relationshipToHead} · Sex: ${resident.sex}",
-                    fontFamily = Inter,
-                    fontSize = 12.sp,
-                    color = colors.textSecondary
-                )
-            }
-        }
+        Icon(imageVector = Icons.Default.KeyboardArrowRight, contentDescription = "Inspect resident", tint = colors.textSecondary)
     }
 }

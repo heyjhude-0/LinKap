@@ -6,6 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.group13.linkap.data.local.AppDatabase
 import com.group13.linkap.data.local.UserSessionManager
+import com.group13.linkap.data.repository.BhwManagementRepository
 import com.group13.linkap.data.repository.FollowUpRepository
 import com.group13.linkap.data.repository.HouseholdRepository
 import com.group13.linkap.data.repository.ResidentRepository
@@ -122,5 +123,9 @@ object AppModule {
             provideDatabase(context).followUpDao(),
             provideUserSessionManager(context)
         )
+    }
+
+    fun provideBhwManagementRepository(): BhwManagementRepository {
+        return BhwManagementRepository()
     }
 }

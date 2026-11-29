@@ -24,6 +24,17 @@ class ResidentRepository(
         }
     }
 
+    fun getArchivedResidents(): Flow<List<Resident>> {
+        val sessionFlow = userSessionManager?.barangayIdFlow ?: flowOf(userSessionManager?.getBarangayId().orEmpty())
+        return sessionFlow.flatMapLatest { barangayId ->
+            if (barangayId.isBlank()) {
+                flowOf(emptyList())
+            } else {
+                residentDao.getArchivedResidents(barangayId)
+            }
+        }
+    }
+
     fun getResidentsByHousehold(householdId: String): Flow<List<Resident>> {
         val sessionFlow = userSessionManager?.barangayIdFlow ?: flowOf(userSessionManager?.getBarangayId().orEmpty())
         return sessionFlow.flatMapLatest { barangayId ->
@@ -44,19 +55,36 @@ class ResidentRepository(
     suspend fun insertResident(resident: Resident) {
         val activeBarangayId = userSessionManager?.getBarangayId()?.takeIf { it.isNotBlank() }
             ?: resident.barangayId
-        residentDao.insertResident(resident.copy(barangayId = activeBarangayId))
+        residentDao.insertResident(resident.copy(barangayId = activeBarangayId, syncStatus = "PENDING"))
     }
 
     suspend fun insertResidents(residents: List<Resident>) {
         val activeBarangayId = userSessionManager?.getBarangayId()?.takeIf { it.isNotBlank() }
         val updated = residents.map { r ->
-            r.copy(barangayId = activeBarangayId ?: r.barangayId)
+            r.copy(barangayId = activeBarangayId ?: r.barangayId, syncStatus = "PENDING")
         }
         residentDao.insertResidents(updated)
     }
 
-    suspend fun updateResident(resident: Resident) =
-        residentDao.updateResident(resident)
+    suspend fun updateResident(resident: Resident) {
+        val activeBarangayId = userSessionManager?.getBarangayId()?.takeIf { it.isNotBlank() }
+            ?: resident.barangayId
+        residentDao.updateResident(
+            resident.copy(
+                barangayId = activeBarangayId,
+                syncStatus = "PENDING",
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun archiveResident(residentId: String) {
+        residentDao.updateArchiveStatus(residentId, isActive = false)
+    }
+
+    suspend fun restoreResident(residentId: String) {
+        residentDao.updateArchiveStatus(residentId, isActive = true)
+    }
 
     suspend fun deleteResident(resident: Resident) =
         residentDao.deleteResident(resident)

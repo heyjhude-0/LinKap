@@ -1,5 +1,7 @@
 package com.group13.linkap.ui.screens.visits
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +107,8 @@ fun VisitDetailsScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+
+
         // Header card
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -327,6 +333,27 @@ fun VisitDetailsScreen(
                     textPrimary,
                     textSecondary
                 )
+
+                val context = LocalContext.current
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val geoUri = Uri.parse("geo:${visit.latitude},${visit.longitude}?q=${visit.latitude},${visit.longitude}(Household+Location)")
+                            val mapIntent = Intent(Intent.ACTION_VIEW, geoUri)
+                            context.startActivity(mapIntent)
+                        } catch (e: Exception) {
+                            // Fallback if map app not available
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, primary)
+                ) {
+                    Icon(imageVector = Icons.Default.LocationOn, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Open in Maps App", color = primary, style = MaterialTheme.typography.labelMedium)
+                }
             } else {
                 Row(
                     modifier = Modifier
@@ -361,7 +388,7 @@ fun VisitDetailsScreen(
             border = BorderStroke(1.5.dp, primary)
         ) {
             Text(
-                text = "Back to Visit History",
+                text = "Back to Field Visits",
                 color = primary,
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
             )
