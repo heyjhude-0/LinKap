@@ -1,0 +1,26 @@
+/* Leaflet 1.9.4 CSS */
+.leaflet-pane, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-tile-container, .leaflet-pane > svg, .leaflet-pane > canvas, .leaflet-zoom-box, .leaflet-image-layer, .leaflet-layer { position: absolute; left: 0; top: 0; }
+.leaflet-container { overflow: hidden; }
+.leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow { -webkit-user-select: none; -moz-user-select: none; user-select: none; -webkit-user-drag: none; }
+.leaflet-tile-container { pointer-events: none; }
+.leaflet-tile-fallback { opacity: 0; }
+.leaflet-tile { filter: inherit; visibility: hidden; }
+.leaflet-tile-loaded { visibility: inherit; }
+.leaflet-zoom-box { width: 0; height: 0; -moz-box-sizing: border-box; box-sizing: border-box; z-index: 800; }
+.leaflet-overlay-pane { z-index: 400; }
+.leaflet-tile-pane { z-index: 200; }
+.leaflet-marker-pane { z-index: 600; }
+.leaflet-tooltip-pane { z-index: 650; }
+.leaflet-popup-pane { z-index: 700; }
+.leaflet-map-pane canvas { z-index: 100; }
+.leaflet-map-pane svg { z-index: 200; }
+.leaflet-container { background: #e5e3df; outline-style: none; font-family: sans-serif; }
+.leaflet-container a { color: #0078A8; }
+.leaflet-zoom-animated { transform-origin: 0 0; }
+.leaflet-zoom-anim .leaflet-zoom-animated { transition: transform 0.25s cubic-bezier(0,0,0.25,1); }
+.custom-pin-container { position: relative; }
+.custom-pin { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #ffffff; font-weight: bold; font-size: 13px; font-family: sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,0.35); border: 2px solid #ffffff; text-align: center; line-height: 28px; }
+.pin-visited { background-color: #256B00; }
+.pin-not-visited { background-color: #D97706; }
+.pin-selected { transform: scale(1.25); border-color: #059669; box-shadow: 0 0 10px rgba(5,150,105,0.8); }
+.pin-label { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,0.92); color: #111827; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-family: sans-serif; font-weight: bold; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.25); border: 1px solid #D1D5DB; }

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Isolated Tile Test</title>
+    <style>
+        body { background: white; font-family: sans-serif; padding: 20px; }
+        .status { margin-bottom: 10px; font-weight: bold; }
+        img { border: 2px solid green; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h3>Isolated OpenStreetMap Tile Test</h3>
+    <div id="status" class="status">Loading tile https://tile.openstreetmap.org/1/1/1.png ...</div>
+    <img id="test-tile" src="https://tile.openstreetmap.org/1/1/1.png" alt="Test Tile" />
+
+    <script>
+        var img = document.getElementById('test-tile');
+        var statusDiv = document.getElementById('status');
+
+        img.onload = function() {
+            var msg = 'SUCCESS! Tile Loaded. Dimensions: ' + img.naturalWidth + 'x' + img.naturalHeight + ' px';
+            statusDiv.style.color = 'green';
+            statusDiv.innerText = msg;
+            console.log('DIAGNOSTIC_TILE_TEST: ' + msg);
+        };
+
+        img.onerror = function() {
+            var msg = 'FAILURE! Tile Failed to Load. Check network/CORS/User-Agent.';
+            statusDiv.style.color = 'red';
+            statusDiv.innerText = msg;
+            console.error('DIAGNOSTIC_TILE_TEST: ' + msg);
+        };
+    </script>
+</body>
+</html>

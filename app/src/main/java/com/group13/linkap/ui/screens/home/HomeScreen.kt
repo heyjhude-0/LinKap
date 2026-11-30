@@ -1,6 +1,9 @@
 package com.group13.linkap.ui.screens.home
 
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,9 +31,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -70,6 +76,10 @@ import com.group13.linkap.ui.components.BottomNavigationBar
 import com.group13.linkap.ui.components.LinKapTopBar
 import com.group13.linkap.ui.components.SecondaryTopBar
 import com.group13.linkap.ui.components.SyncStatusCard
+import com.group13.linkap.ui.screens.followups.AddFollowUpScreen
+import com.group13.linkap.ui.screens.followups.FollowUpScreen
+import com.group13.linkap.ui.screens.followups.FollowUpViewModel
+import com.group13.linkap.ui.screens.followups.FollowUpViewModelFactory
 import com.group13.linkap.ui.screens.households.EditResidentScreen
 import com.group13.linkap.ui.screens.households.EditResidentViewModel
 import com.group13.linkap.ui.screens.households.EditResidentViewModelFactory
@@ -83,6 +93,12 @@ import com.group13.linkap.ui.screens.households.RegisterHouseholdViewModelFactor
 import com.group13.linkap.ui.screens.households.RegisterResidentScreen
 import com.group13.linkap.ui.screens.households.RegisterResidentViewModel
 import com.group13.linkap.ui.screens.households.RegisterResidentViewModelFactory
+import com.group13.linkap.ui.screens.map.CoverageMapViewModel
+import com.group13.linkap.ui.screens.map.CoverageMapViewModelFactory
+import com.group13.linkap.ui.screens.map.HouseholdCoverageMapScreen
+import com.group13.linkap.ui.screens.profile.ProfileScreen
+import com.group13.linkap.ui.screens.profile.ProfileViewModel
+import com.group13.linkap.ui.screens.profile.ProfileViewModelFactory
 import com.group13.linkap.ui.screens.scanner.QrScannerScreen
 import com.group13.linkap.ui.screens.visits.FieldVisitScreen
 import com.group13.linkap.ui.screens.visits.FieldVisitViewModel
@@ -93,13 +109,6 @@ import com.group13.linkap.ui.screens.visits.VisitDetailsViewModelFactory
 import com.group13.linkap.ui.screens.visits.VisitHistoryScreen
 import com.group13.linkap.ui.screens.visits.VisitHistoryViewModel
 import com.group13.linkap.ui.screens.visits.VisitHistoryViewModelFactory
-import com.group13.linkap.ui.screens.followups.FollowUpScreen
-import com.group13.linkap.ui.screens.followups.FollowUpViewModel
-import com.group13.linkap.ui.screens.followups.FollowUpViewModelFactory
-import com.group13.linkap.ui.screens.followups.AddFollowUpScreen
-import com.group13.linkap.ui.screens.profile.ProfileScreen
-import com.group13.linkap.ui.screens.profile.ProfileViewModel
-import com.group13.linkap.ui.screens.profile.ProfileViewModelFactory
 import com.group13.linkap.ui.theme.BackgroundDark
 import com.group13.linkap.ui.theme.BackgroundLight
 import com.group13.linkap.ui.theme.GreenPrimary
@@ -165,6 +174,25 @@ private fun rememberHomeColors(): HomeColors {
     }
 }
 
+enum class VisitSubTab {
+    RECORD,
+    HISTORY
+}
+
+private sealed class ActivityItem(val timestamp: Long) {
+    class VisitActivity(val visit: Visit, val householdCode: String) : ActivityItem(visit.visitDate)
+    class HouseholdActivity(val household: Household) : ActivityItem(household.createdAt)
+    class FollowUpActivity(val followUp: FollowUp, val householdCode: String) : ActivityItem(followUp.createdAt)
+}
+
+private data class ActivityDisplayInfo(
+    val title: String,
+    val subtitle: String,
+    val timeStr: String,
+    val icon: ImageVector,
+    val iconColor: Color
+)
+
 @Composable
 fun HomeScreen(
     onLogout: () -> Unit
@@ -186,12 +214,18 @@ fun HomeScreen(
     var showRegisterResident by remember {
         mutableStateOf(false)
     }
+    var showVisitHistory by remember {
+        mutableStateOf(false)
+    }
     var selectedResident by remember { mutableStateOf<Resident?>(null) }
     var showEditResident by remember { mutableStateOf(false) }
     var selectedVisit by remember {
         mutableStateOf<Visit?>(null)
     }
     var showAddFollowUp by remember { mutableStateOf(false) }
+    var showCoverageMap by remember { mutableStateOf(false) }
+    var visitSubTab by remember { mutableStateOf(VisitSubTab.RECORD) }
+
     val context = LocalContext.current
     val profileViewModel: ProfileViewModel = viewModel(
         factory = ProfileViewModelFactory(
@@ -235,6 +269,12 @@ fun HomeScreen(
             AppModule.provideFollowUpRepository(context)
         )
     )
+    val coverageMapViewModel: CoverageMapViewModel = viewModel(
+        factory = CoverageMapViewModelFactory(
+            AppModule.provideHouseholdRepository(context),
+            AppModule.provideVisitRepository(context)
+        )
+    )
 
     val followUps by followUpViewModel.followUps.collectAsState()
     val selectedHousehold by householdViewModel.selectedHousehold.collectAsState()
@@ -247,11 +287,14 @@ fun HomeScreen(
     }.collectAsState(initial = emptyList())
     val isSavingVisit by fieldVisitViewModel.isSaving.collectAsState()
     val visitSaveMessage by fieldVisitViewModel.saveMessage.collectAsState()
+    val coverageMapState by coverageMapViewModel.state.collectAsState()
+
     var showRegisterHousehold by remember {
         mutableStateOf(false)
     }
-    val visitResidents by visitDetailsViewModel.residents.collectAsState()
-    val isLoadingVisitResidents by visitDetailsViewModel.isLoading.collectAsState()
+    var isRegistering by remember { mutableStateOf(false) }
+    var registrationSuccess by remember { mutableStateOf(false) }
+    var registrationMessage by remember { mutableStateOf<String?>(null) }
 
     val visitHistoryViewModel: VisitHistoryViewModel = viewModel(
         factory = VisitHistoryViewModelFactory(
@@ -263,25 +306,25 @@ fun HomeScreen(
         initial = emptyList()
     )
 
-    LaunchedEffect(visitHistory) {
-        android.util.Log.d(
-            "VISIT_HISTORY",
-            "Retrieved visits: ${visitHistory.size}"
-        )
+    val visitResidents by visitDetailsViewModel.residents.collectAsState()
+    val isLoadingVisitResidents by visitDetailsViewModel.isLoading.collectAsState()
+
+    fun closeVisitDetails() {
+        selectedVisit = null
     }
-    var isRegistering by remember { mutableStateOf(false) }
-    var registrationMessage by remember { mutableStateOf<String?>(null) }
-    var registrationSuccess by remember { mutableStateOf(false) }
-    var showVisitHistory by remember {
-        mutableStateOf(false)
-    }
+
     val colors = rememberHomeColors()
 
-    // Closing the visit details page. Opening a visit loads its household into the same
-    // selectedHousehold the Record Visit form uses, so reload the household that form had.
-    val closeVisitDetails = {
-        selectedVisit = null
-        visitHouseholdId?.let { householdViewModel.loadHousehold(it) }
+    val topBarTitle = when {
+        showRegisterHousehold -> "Register Household"
+        selectedHouseholdDetails != null -> "Household Details"
+        showScanner -> "Scan QR Code"
+        showCoverageMap -> "Coverage Map"
+        showRegisterResident -> "Register Resident"
+        showEditResident -> "Edit Resident"
+        selectedVisit != null -> "Visit Details"
+        showAddFollowUp -> "Add Follow-up"
+        else -> null
     }
 
     Scaffold(
@@ -297,38 +340,24 @@ fun HomeScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 8.dp)
                 ) {
-                    if (showScanner) {
+                    if (topBarTitle != null) {
                         SecondaryTopBar(
-                            title = "Scan Household QR",
-                            onBackClick = { showScanner = false }
-                        )
-                    } else if (showRegisterHousehold) {
-                        SecondaryTopBar(
-                            title = "Register Household",
-                            onBackClick = { showRegisterHousehold = false }
-                        )
-                    } else if (showEditResident) {
-                        SecondaryTopBar(
-                            title = "Edit Resident",
+                            title = topBarTitle,
                             onBackClick = {
-                                showEditResident = false
-                                selectedResident = null
+                                when {
+                                    showRegisterHousehold -> showRegisterHousehold = false
+                                    selectedHouseholdDetails != null -> selectedHouseholdDetails = null
+                                    showScanner -> showScanner = false
+                                    showCoverageMap -> showCoverageMap = false
+                                    showRegisterResident -> showRegisterResident = false
+                                    showEditResident -> {
+                                        showEditResident = false
+                                        selectedResident = null
+                                    }
+                                    selectedVisit != null -> closeVisitDetails()
+                                    showAddFollowUp -> showAddFollowUp = false
+                                }
                             }
-                        )
-                    } else if (showRegisterResident) {
-                        SecondaryTopBar(
-                            title = "Register Resident",
-                            onBackClick = { showRegisterResident = false }
-                        )
-                    } else if (selectedHouseholdDetails != null) {
-                        SecondaryTopBar(
-                            title = "Household Details",
-                            onBackClick = { selectedHouseholdDetails = null }
-                        )
-                    } else if (selectedVisit != null) {
-                        SecondaryTopBar(
-                            title = "Visit Details",
-                            onBackClick = { closeVisitDetails() }
                         )
                     } else {
                         LinKapTopBar()
@@ -341,6 +370,7 @@ fun HomeScreen(
                 !showRegisterHousehold &&
                 !showRegisterResident &&
                 !showEditResident &&
+                !showCoverageMap &&
                 selectedHouseholdDetails == null &&
                 selectedVisit == null
             ) {
@@ -497,11 +527,10 @@ fun HomeScreen(
                 RegisterResidentScreen(
                     onSaveClick = { firstName, middleName, lastName, birthDate, sex, relationship ->
 
-                        val householdId = selectedHouseholdDetails?.householdId
+                        selectedHouseholdDetails?.let { household ->
 
-                        if (householdId != null) {
                             registerResidentViewModel.registerResident(
-                                householdId = householdId,
+                                householdId = household.householdId,
                                 firstName = firstName,
                                 middleName = middleName,
                                 lastName = lastName,
@@ -521,6 +550,27 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                )
+            }
+        } else if (showCoverageMap) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                HouseholdCoverageMapScreen(
+                    state = coverageMapState,
+                    onBackClick = { showCoverageMap = false },
+                    onRecordVisitClick = { householdId ->
+                        showCoverageMap = false
+                        visitHouseholdId = householdId
+                        selectedItem = BottomNavItem.VISITS
+                    },
+                    onInspectHouseholdClick = { household ->
+                        showCoverageMap = false
+                        householdViewModel.loadHousehold(household.householdId)
+                        selectedHouseholdDetails = household
                     }
                 )
             }
@@ -606,6 +656,14 @@ fun HomeScreen(
                                 isVisitScan = true
                                 showScanner = true
                             },
+                            onRecordVisitClick = {
+                                selectedItem = BottomNavItem.VISITS
+                                visitSubTab = VisitSubTab.RECORD
+                                visitHouseholdId = null
+                            },
+                            onCoverageMapClick = {
+                                showCoverageMap = true
+                            },
                             colors = colors
                         )
                     }
@@ -674,6 +732,8 @@ fun HomeScreen(
                         }
                     }
 
+
+
                     BottomNavItem.FOLLOW_UPS -> {
                         if (showAddFollowUp) {
                             AddFollowUpScreen(
@@ -708,15 +768,23 @@ fun HomeScreen(
                         }
                     }
 
-                    BottomNavItem.PROFILE -> {
-                        ProfileScreen(
-                            viewModel = profileViewModel,
-                            onLogout = onLogout
-                        )
-                    }
+                    BottomNavItem.PROFILE -> ProfileScreen(
+                        viewModel = profileViewModel,
+                        onLogout = onLogout
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun greeting(): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when (hour) {
+        in 0..11 -> "GOOD MORNING"
+        in 12..17 -> "GOOD AFTERNOON"
+        else -> "GOOD EVENING"
     }
 }
 
@@ -726,61 +794,6 @@ private data class ScannedHouseholdInfo(
     val street: String,
     val barangay: String
 )
-
-private fun greeting(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when {
-        hour < 12 -> "GOOD MORNING"
-        hour < 18 -> "GOOD AFTERNOON"
-        else -> "GOOD EVENING"
-    }
-}
-
-/** Two-part switch for the Visits tab: Record Visit and Visit History. */
-@Composable
-private fun VisitTabSwitch(
-    showHistory: Boolean,
-    onSelect: (Boolean) -> Unit,
-    colors: HomeColors
-) {
-    val shape = RoundedCornerShape(14.dp)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.surface)
-            .border(1.dp, colors.border, shape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf("Record Visit" to false, "Visit History" to true).forEach { (label, isHistory) ->
-            val selected = showHistory == isHistory
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) colors.primary else Color.Transparent)
-                    .selectable(
-                        selected = selected,
-                        role = Role.Tab,
-                        onClick = { onSelect(isHistory) }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    fontFamily = Inter,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = if (selected) colors.onPrimary else colors.textSecondary
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun ScannedHouseholdCard(
@@ -870,8 +883,32 @@ private fun DashboardContent(
     followUps: List<FollowUp>,
     onRegisterHouseholdClick: () -> Unit,
     onScanClick: () -> Unit,
+    onRecordVisitClick: () -> Unit,
+    onCoverageMapClick: () -> Unit,
     colors: HomeColors
 ) {
+    val dateFormat = remember {
+        SimpleDateFormat("MMM dd, yyyy · h:mm a", Locale.getDefault())
+    }
+
+    val recentActivities = remember(visits, households, followUps) {
+        val visitItems = visits.map { v ->
+            val hCode = households.find { it.householdId == v.householdId }?.householdCode ?: "Unknown Household"
+            ActivityItem.VisitActivity(v, hCode)
+        }
+        val householdItems = households.map { h ->
+            ActivityItem.HouseholdActivity(h)
+        }
+        val followUpItems = followUps.map { f ->
+            val hCode = households.find { it.householdId == f.householdId }?.householdCode ?: "Unknown Household"
+            ActivityItem.FollowUpActivity(f, hCode)
+        }
+
+        (visitItems + householdItems + followUpItems)
+            .sortedByDescending { it.timestamp }
+            .take(5)
+    }
+
     Column {
 
         // Welcome card
@@ -952,6 +989,14 @@ private fun DashboardContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             QuickActionCard(
+                title = "Household Coverage Map",
+                description = "View barangay household markers and visit status.",
+                icon = Icons.Default.Map,
+                colors = colors,
+                onClick = onCoverageMapClick
+            )
+
+            QuickActionCard(
                 title = "Register Household",
                 description = "Add a new household and its members.",
                 icon = Icons.Default.Add,
@@ -963,7 +1008,8 @@ private fun DashboardContent(
                 title = "Record Field Visit",
                 description = "Document a household health visit.",
                 icon = Icons.Default.Edit,
-                colors = colors
+                colors = colors,
+                onClick = onRecordVisitClick
             )
 
             QuickActionCard(
@@ -982,97 +1028,122 @@ private fun DashboardContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = colors.surface),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, colors.border),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (recentActivities.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, colors.border),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                IconBadge(Icons.Default.Check, colors.success)
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = "Household Visit Completed",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
-
-                    Text(
-                        text = "Household HH-001",
+                        text = "No recent activity yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = "Today · 9:30 AM",
-                        fontFamily = Inter,
-                        fontSize = 12.sp,
-                        color = colors.textSecondary
-                    )
                 }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                recentActivities.forEach { activity ->
+                    val info = when (activity) {
+                        is ActivityItem.VisitActivity -> {
+                            val time = dateFormat.format(Date(activity.visit.visitDate))
+                            ActivityDisplayInfo(
+                                title = "Visit: ${activity.visit.visitCategory}",
+                                subtitle = "Household ${activity.householdCode}",
+                                timeStr = time,
+                                icon = Icons.Default.Check,
+                                iconColor = colors.success
+                            )
+                        }
+                        is ActivityItem.HouseholdActivity -> {
+                            val time = dateFormat.format(Date(activity.household.createdAt))
+                            ActivityDisplayInfo(
+                                title = "Household Registered",
+                                subtitle = "Code: ${activity.household.householdCode} (Purok ${activity.household.purok})",
+                                timeStr = time,
+                                icon = Icons.Default.Add,
+                                iconColor = colors.primary
+                            )
+                        }
+                        is ActivityItem.FollowUpActivity -> {
+                            val time = dateFormat.format(Date(activity.followUp.createdAt))
+                            ActivityDisplayInfo(
+                                title = "Follow-up: ${activity.followUp.title}",
+                                subtitle = "Household ${activity.householdCode}",
+                                timeStr = time,
+                                icon = Icons.Default.Edit,
+                                iconColor = StatusWarning
+                            )
+                        }
+                    }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconBadge(info.icon, info.iconColor)
 
-                Text(
-                    text = "SYNCED",
-                    fontFamily = Inter,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.5.sp,
-                    color = colors.success,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.success.copy(alpha = 0.12f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = info.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+
+                                Text(
+                                    text = info.subtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary
+                                )
+
+                                Spacer(modifier = Modifier.height(2.dp))
+
+                                Text(
+                                    text = info.timeStr,
+                                    fontFamily = Inter,
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun SectionTitle(text: String, colors: HomeColors) {
+private fun SectionTitle(title: String, colors: HomeColors) {
     Text(
-        text = text,
+        text = title,
         style = MaterialTheme.typography.titleLarge,
         color = colors.textPrimary
     )
 }
 
 @Composable
-private fun IconBadge(icon: ImageVector, tint: Color) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
-    }
-}
-
-@Composable
 private fun DashboardStatCard(
     title: String,
     value: String,
-    accent: Color,
+    accentColor: Color,
     colors: HomeColors,
     modifier: Modifier = Modifier
 ) {
@@ -1083,15 +1154,19 @@ private fun DashboardStatCard(
         border = BorderStroke(1.dp, colors.border),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(10.dp)
                         .clip(CircleShape)
-                        .background(accent)
+                        .background(accentColor)
                 )
+
                 Spacer(modifier = Modifier.width(8.dp))
+
                 Text(
                     text = title,
                     fontFamily = Inter,
@@ -1178,7 +1253,7 @@ private fun PlaceholderScreen(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            color = colors.primary,
+            color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
 
@@ -1186,24 +1261,73 @@ private fun PlaceholderScreen(
 
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp)
         )
+    }
+}
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "COMING SOON",
-            fontFamily = Inter,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            letterSpacing = 1.sp,
-            color = colors.primary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(colors.primary.copy(alpha = 0.12f))
-                .padding(horizontal = 12.dp, vertical = 5.dp)
+@Composable
+private fun IconBadge(icon: ImageVector, color: Color) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+@Composable
+private fun VisitTabSwitch(
+    showHistory: Boolean,
+    onSelect: (Boolean) -> Unit,
+    colors: HomeColors
+) {
+    val shape = RoundedCornerShape(14.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.border, shape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        listOf("Record Visit" to false, "Visit History" to true).forEach { (label, isHistory) ->
+            val selected = showHistory == isHistory
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) colors.primary else Color.Transparent)
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { onSelect(isHistory) }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = if (selected) colors.onPrimary else colors.textSecondary
+                )
+            }
+        }
     }
 }

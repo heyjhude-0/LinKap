@@ -59,7 +59,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation("androidx.compose.material:material-icons-extended")
 
-// ViewModel
+    // ViewModel
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
@@ -79,11 +79,14 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
-// ML Kit Barcode Scanning
+    // ML Kit Barcode Scanning
     implementation(libs.google.mlkit.barcode)
 
-    // Location
+    // Location & Maps
     implementation(libs.playServicesLocation)
+    implementation(libs.mapsCompose)
+    implementation(libs.playServicesMaps)
+    implementation(libs.osmdroidAndroid)
 
     // ZXing for QR Code generation
     implementation("com.google.zxing:core:3.5.3")

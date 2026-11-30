@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,7 +24,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,8 +48,6 @@ import com.group13.linkap.data.repository.HouseholdRepository
 import com.group13.linkap.ui.theme.GreenPrimary
 import com.group13.linkap.ui.theme.Inter
 import com.group13.linkap.ui.theme.StatusError
-import com.group13.linkap.util.LocationHelper
-import com.group13.linkap.util.LocationResult
 import com.group13.linkap.util.QrCodeGenerator
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -64,7 +60,6 @@ fun StaffRegisterHouseholdDialog(
     sessionManager: UserSessionManager,
     colors: StaffColors
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var code by remember { mutableStateOf("") }
@@ -73,10 +68,6 @@ fun StaffRegisterHouseholdDialog(
     val assignedBarangayId = sessionManager.getBarangayId()
     val displayBarangay = assignedBarangayId.ifBlank { "Alangilan" }.replaceFirstChar { it.uppercase() }
 
-    var latitude by remember { mutableStateOf<Double?>(null) }
-    var longitude by remember { mutableStateOf<Double?>(null) }
-    var isCapturingGps by remember { mutableStateOf(false) }
-    var gpsStatus by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
@@ -131,43 +122,6 @@ fun StaffRegisterHouseholdDialog(
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                // GPS Location Capture Button
-                OutlinedButton(
-                    onClick = {
-                        isCapturingGps = true
-                        gpsStatus = "Capturing GPS location..."
-                        LocationHelper.fetchCurrentLocation(context) { locRes ->
-                            isCapturingGps = false
-                            when (locRes) {
-                                is LocationResult.Success -> {
-                                    latitude = locRes.latitude
-                                    longitude = locRes.longitude
-                                    gpsStatus = "GPS Captured: ${String.format("%.4f", locRes.latitude)}, ${String.format("%.4f", locRes.longitude)}"
-                                }
-                                is LocationResult.Error -> {
-                                    gpsStatus = "Location unavailable. Saved without coordinates."
-                                }
-                            }
-                        }
-                    },
-                    enabled = !isCapturingGps,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (isCapturingGps) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    } else {
-                        Icon(imageVector = Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(if (isCapturingGps) "Capturing..." else if (latitude != null) "Recapture Location" else "Capture GPS Location")
-                }
-
-                gpsStatus?.let {
-                    Text(it, fontFamily = Inter, fontSize = 12.sp, color = if (latitude != null) colors.primary else colors.textSecondary)
-                }
-
                 errorMsg?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = StatusError)
                 }
@@ -206,8 +160,8 @@ fun StaffRegisterHouseholdDialog(
                             purok = trimmedPurok,
                             street = trimmedStreet.ifBlank { null },
                             barangay = displayBarangay,
-                            latitude = latitude,
-                            longitude = longitude,
+                            latitude = null,
+                            longitude = null,
                             barangayId = assignedBarangayId,
                             syncStatus = "PENDING",
                             isArchived = false,
@@ -245,16 +199,11 @@ fun StaffEditHouseholdDialog(
     householdRepo: HouseholdRepository,
     colors: StaffColors
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var code by remember { mutableStateOf(household.householdCode) }
     var purok by remember { mutableStateOf(household.purok) }
     var street by remember { mutableStateOf(household.street.orEmpty()) }
-    var latitude by remember { mutableStateOf(household.latitude) }
-    var longitude by remember { mutableStateOf(household.longitude) }
-    var isCapturingGps by remember { mutableStateOf(false) }
-    var gpsStatus by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var isUpdating by remember { mutableStateOf(false) }
 
@@ -297,43 +246,6 @@ fun StaffEditHouseholdDialog(
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                // GPS Recapture
-                OutlinedButton(
-                    onClick = {
-                        isCapturingGps = true
-                        gpsStatus = "Capturing GPS location..."
-                        LocationHelper.fetchCurrentLocation(context) { locRes ->
-                            isCapturingGps = false
-                            when (locRes) {
-                                is LocationResult.Success -> {
-                                    latitude = locRes.latitude
-                                    longitude = locRes.longitude
-                                    gpsStatus = "GPS Updated: ${String.format("%.4f", locRes.latitude)}, ${String.format("%.4f", locRes.longitude)}"
-                                }
-                                is LocationResult.Error -> {
-                                    gpsStatus = "Location unavailable."
-                                }
-                            }
-                        }
-                    },
-                    enabled = !isCapturingGps,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (isCapturingGps) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    } else {
-                        Icon(imageVector = Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(if (isCapturingGps) "Capturing..." else "Update GPS Location")
-                }
-
-                gpsStatus?.let {
-                    Text(it, fontFamily = Inter, fontSize = 12.sp, color = colors.primary)
-                }
-
                 errorMsg?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = StatusError)
                 }
@@ -369,8 +281,6 @@ fun StaffEditHouseholdDialog(
                             householdCode = trimmedCode,
                             purok = trimmedPurok,
                             street = trimmedStreet.ifBlank { null },
-                            latitude = latitude,
-                            longitude = longitude,
                             syncStatus = "PENDING",
                             updatedAt = System.currentTimeMillis()
                         )

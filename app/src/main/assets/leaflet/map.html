@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Barangay Household Coverage Map</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        html, body, #map-container { width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #e2e8f0; position: relative; }
+        #canvas-bg { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        #tile-layer { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; }
+        #markers-layer { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; }
+        .map-pin {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: transform 0.15s ease;
+        }
+        .map-pin:active { transform: translate(-50%, -100%) scale(1.2); }
+        .pin-head {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-weight: bold;
+            font-size: 14px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+            border: 2.5px solid #ffffff;
+        }
+        .visited { background-color: #256B00; }
+        .not-visited { background-color: #D97706; }
+        .selected .pin-head { border-color: #059669; box-shadow: 0 0 12px rgba(5,150,105,0.9); transform: scale(1.15); }
+        .pin-label {
+            margin-top: 2px;
+            background: rgba(255,255,255,0.95);
+            color: #0f172a;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+            border: 1px solid #cbd5e1;
+        }
+        .map-badge {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(255,255,255,0.92);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: bold;
+            color: #059669;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            border: 1px solid #cbd5e1;
+            z-index: 4;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .map-attribution {
+            position: absolute;
+            bottom: 6px;
+            right: 8px;
+            background: rgba(255, 255, 255, 0.85);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            color: #475569;
+            z-index: 5;
+            font-family: sans-serif;
+        }
+        .tile-img { position: absolute; width: 256px; height: 256px; pointer-events: none; opacity: 1; display: block; }
+        .tile-loaded { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div id="map-container">
+        <canvas id="canvas-bg"></canvas>
+        <div id="tile-layer"></div>
+        <div id="markers-layer"></div>
+        <div class="map-badge"><span>📍 Barangay Street Map</span></div>
+        <div class="map-attribution">© OpenStreetMap contributors</div>
+    </div>
+
+    <script>
+        var container = document.getElementById('map-container');
+        var canvas = document.getElementById('canvas-bg');
+        var tileLayer = document.getElementById('tile-layer');
+        var markersLayer = document.getElementById('markers-layer');
+        var ctx = canvas.getContext('2d');
+
+        var lastHouseholdsJson = null;
+        var lastSelectedId = null;
+
+        function getValidDimensions() {
+            var w = container.clientWidth || window.innerWidth || 360;
+            var h = container.clientHeight || window.innerHeight || 380;
+            return { width: w, height: h };
+        }
+
+        function resizeCanvas() {
+            var dim = getValidDimensions();
+            canvas.width = dim.width;
+            canvas.height = dim.height;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        if (window.ResizeObserver) {
+            var ro = new ResizeObserver(function() {
+                if (lastHouseholdsJson) {
+                    renderHouseholds(lastHouseholdsJson, lastSelectedId);
+                }
+            });
+            ro.observe(container);
+        }
+
+        function drawMapGrid(width, height) {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+
+            for (var x = 0; x < width; x += 50) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, height);
+                ctx.stroke();
+            }
+            for (var y = 0; y < height; y += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(0, height * 0.3);
+            ctx.lineTo(width, height * 0.7);
+            ctx.stroke();
+        }
+
+        function loadOpenStreetMapTiles(centerLat, centerLng, zoom) {
+            tileLayer.innerHTML = '';
+            var tileSize = 256;
+            var dim = getValidDimensions();
+            var width = dim.width;
+            var height = dim.height;
+
+            var n = Math.pow(2, zoom);
+            var rad = centerLat * Math.PI / 180;
+            var centerTileX = (centerLng + 180) / 360 * n;
+            var centerTileY = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n;
+
+            var centerPixelX = centerTileX * tileSize;
+            var centerPixelY = centerTileY * tileSize;
+
+            var startX = Math.floor((centerPixelX - width / 2) / tileSize) - 1;
+            var endX = Math.ceil((centerPixelX + width / 2) / tileSize) + 1;
+            var startY = Math.floor((centerPixelY - height / 2) / tileSize) - 1;
+            var endY = Math.ceil((centerPixelY + height / 2) / tileSize) + 1;
+
+            for (var x = startX; x <= endX; x++) {
+                for (var y = startY; y <= endY; y++) {
+                    var tileX = (x % n + n) % n;
+                    var tileY = y;
+                    if (tileY < 0 || tileY >= n) continue;
+
+                    var img = document.createElement('img');
+                    img.className = 'tile-img';
+
+                    var screenX = (x * tileSize) - (centerPixelX - width / 2);
+                    var screenY = (y * tileSize) - (centerPixelY - height / 2);
+
+                    img.style.left = screenX + 'px';
+                    img.style.top = screenY + 'px';
+                    img.onload = function() {
+                        this.classList.add('tile-loaded');
+                    };
+                    img.src = 'https://tile.openstreetmap.org/' + zoom + '/' + tileX + '/' + tileY + '.png';
+
+                    tileLayer.appendChild(img);
+                }
+            }
+        }
+
+        function renderHouseholds(householdsJson, selectedId) {
+            lastHouseholdsJson = householdsJson;
+            lastSelectedId = selectedId;
+
+            resizeCanvas();
+            var dim = getValidDimensions();
+            var width = dim.width;
+            var height = dim.height;
+
+            drawMapGrid(width, height);
+            markersLayer.innerHTML = '';
+
+            if (!householdsJson || householdsJson.length === 0) return;
+
+            var lats = householdsJson.map(function(item) { return item.lat; });
+            var lngs = householdsJson.map(function(item) { return item.lng; });
+
+            var minLat = Math.min.apply(null, lats);
+            var maxLat = Math.max.apply(null, lats);
+            var minLng = Math.min.apply(null, lngs);
+            var maxLng = Math.max.apply(null, lngs);
+
+            var avgLat = (minLat + maxLat) / 2;
+            var avgLng = (minLng + maxLng) / 2;
+
+            loadOpenStreetMapTiles(avgLat, avgLng, 16);
+
+            var latSpan = Math.max(maxLat - minLat, 0.0005);
+            var lngSpan = Math.max(maxLng - minLng, 0.0005);
+
+            householdsJson.forEach(function(item) {
+                var xFrac = 0.12 + (((item.lng - minLng) / lngSpan) * 0.76);
+                var yFrac = 0.12 + (((maxLat - item.lat) / latSpan) * 0.76);
+
+                var x = width * Math.min(Math.max(xFrac, 0.08), 0.92);
+                var y = height * Math.min(Math.max(yFrac, 0.08), 0.92);
+
+                var isVisited = item.isVisited;
+                var isSelected = (item.id === selectedId);
+
+                var pin = document.createElement('div');
+                pin.className = 'map-pin' + (isVisited ? ' visited' : ' not-visited') + (isSelected ? ' selected' : '');
+                pin.style.left = x + 'px';
+                pin.style.top = y + 'px';
+
+                var pinHead = document.createElement('div');
+                pinHead.className = 'pin-head ' + (isVisited ? 'visited' : 'not-visited');
+                pinHead.innerHTML = isVisited ? '✓' : 'H';
+
+                var pinLabel = document.createElement('div');
+                pinLabel.className = 'pin-label';
+                pinLabel.innerText = item.code;
+
+                pin.appendChild(pinHead);
+                pin.appendChild(pinLabel);
+
+                pin.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    if (window.AndroidMap && window.AndroidMap.onHouseholdSelected) {
+                        window.AndroidMap.onHouseholdSelected(item.id);
+                    }
+                });
+
+                markersLayer.appendChild(pin);
+            });
+        }
+    </script>
+</body>
+</html>
