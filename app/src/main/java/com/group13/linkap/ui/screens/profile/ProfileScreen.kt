@@ -1,7 +1,12 @@
 package com.group13.linkap.ui.screens.profile
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,11 +24,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,8 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -60,7 +69,6 @@ import com.group13.linkap.data.model.UserProfile
 import com.group13.linkap.ui.theme.BackgroundDark
 import com.group13.linkap.ui.theme.GreenPrimary
 import com.group13.linkap.ui.theme.GreenPrimaryDark
-import com.group13.linkap.ui.theme.GreenSecondaryDark
 import com.group13.linkap.ui.theme.Inter
 import com.group13.linkap.ui.theme.StatusError
 import com.group13.linkap.ui.theme.SurfaceDark
@@ -77,8 +85,6 @@ private class ProfileColors(
     val textPrimary: Color,
     val textSecondary: Color,
     val border: Color,
-    val heroBackground: Color,
-    val heroText: Color,
     val success: Color
 )
 
@@ -93,8 +99,6 @@ private fun profileColors(): ProfileColors {
             textPrimary = TextPrimaryDark,
             textSecondary = TextSecondaryDark,
             border = Color(0xFF2A3A30),
-            heroBackground = GreenSecondaryDark,
-            heroText = TextPrimaryDark,
             success = GreenPrimaryDark
         )
     } else {
@@ -105,16 +109,14 @@ private fun profileColors(): ProfileColors {
             textPrimary = TextPrimary,
             textSecondary = TextSecondary,
             border = Color(0xFFD5E5DB),
-            heroBackground = GreenPrimary,
-            heroText = Color.White,
             success = Color(0xFF256B00)
         )
     }
 }
 
 /**
- * Adds no outer padding and does not scroll by itself. Show it inside the HomeScreen
- * content column (20dp margin, vertical scroll), like the other tabs.
+ * ProfileScreen with gradient header, verified badge, larger avatar,
+ * subtle elevations, UID copy feature, and refined action buttons.
  */
 @Composable
 fun ProfileScreen(
@@ -125,6 +127,7 @@ fun ProfileScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val colors = profileColors()
+    val context = LocalContext.current
 
     var showEditDialog by remember { mutableStateOf(false) }
     var editedName by remember { mutableStateOf("") }
@@ -191,7 +194,7 @@ fun ProfileScreen(
             profile != null -> {
                 val user = profile!!
 
-                ProfileHeader(user, colors)
+                ProfileHeader(user)
 
                 ProfileInfoCard(colors) {
                     ProfileSectionTitle("Personal Information", colors)
@@ -236,25 +239,51 @@ fun ProfileScreen(
 
                     ProfileDivider(colors)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Account UID",
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            color = colors.textSecondary
-                        )
+                    // UID with click-to-copy
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = ClipData.newPlainText("Account UID", user.uid)
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(context, "Account UID copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
+                            .background(colors.primary.copy(alpha = 0.05f))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Account UID (Tap to Copy)",
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                color = colors.textSecondary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Copy UID",
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
 
                         Text(
                             text = user.uid,
                             fontFamily = Inter,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = colors.textPrimary
                         )
                     }
                 }
 
-                // Main action of the page, shown only once the profile has loaded
+                // Main action: Edit Profile with subtle elevation
                 Button(
                     onClick = {
                         editedName = profile?.fullName.orEmpty()
@@ -265,6 +294,7 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = RoundedCornerShape(12.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primary,
                         contentColor = colors.onPrimary
@@ -278,37 +308,37 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Edit Profile",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     )
                 }
 
+                // Refresh Profile (more compact / less prominent)
                 OutlinedButton(
                     onClick = { viewModel.loadProfile() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .height(46.dp),
                     enabled = !isLoading,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.5.dp,
-                        if (isLoading) colors.border else colors.primary
-                    )
+                    border = BorderStroke(1.dp, colors.border)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isLoading) "Refreshing..." else "Refresh Profile",
                         color = if (isLoading) colors.textSecondary else colors.primary,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp)
                     )
                 }
             }
         }
 
+        // Log Out (visually separate with red outline)
         OutlinedButton(
             onClick = onLogout,
             modifier = Modifier
@@ -320,14 +350,13 @@ fun ProfileScreen(
             Text(
                 text = "Log Out",
                 color = StatusError,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
         if (showEditDialog) {
-            // Same save call as before, shared by the button and the keyboard Done key
             val saveName = {
                 isSaving = true
                 editError = null
@@ -445,7 +474,7 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileHeader(user: UserProfile, colors: ProfileColors) {
+private fun ProfileHeader(user: UserProfile) {
     val initials = user.fullName
         .trim()
         .split(Regex("\\s+"))
@@ -457,46 +486,75 @@ private fun ProfileHeader(user: UserProfile, colors: ProfileColors) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = colors.heroBackground
+        shadowElevation = 2.dp,
+        color = Color.Transparent
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(colors.heroText.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initials,
-                    color = colors.heroText,
-                    style = MaterialTheme.typography.headlineMedium
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF076B70),
+                            Color(0xFF087F83),
+                            Color(0xFF59AC87)
+                        )
+                    )
                 )
+                .padding(24.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Avatar (90dp)
+                Box(
+                    modifier = Modifier
+                        .size(90.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initials,
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Text(
+                    text = user.fullName.ifBlank { "BHW User" },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+
+                // Role badge with verified icon beside role
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.2f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = user.role,
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = Color.White
+                    )
+                }
             }
-
-            Text(
-                text = user.fullName.ifBlank { "BHW User" },
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.heroText
-            )
-
-            Text(
-                text = user.role,
-                fontFamily = Inter,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                color = colors.heroText,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.heroText.copy(alpha = 0.18f))
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            )
         }
     }
 }
@@ -511,11 +569,11 @@ private fun ProfileInfoCard(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.border),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             content = { content() }
         )
     }
@@ -526,6 +584,7 @@ private fun ProfileSectionTitle(title: String, colors: ProfileColors) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
         color = colors.textPrimary
     )
 }
@@ -568,7 +627,10 @@ private fun ProfileInfoRow(
             )
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = label,
                 fontFamily = Inter,
@@ -596,6 +658,7 @@ private fun ProfileInfoRow(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis

@@ -59,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -96,7 +95,7 @@ fun HouseholdCoverageMapScreen(
     colors: CoverageMapColors = rememberCoverageMapColors()
 ) {
     var viewMode by remember { mutableStateOf("MAP") } // "MAP" vs "LIST"
-    var mapType by remember { mutableStateOf("GOOGLE") } // "GOOGLE" vs "OSM" vs "SPATIAL"
+    var mapType by remember { mutableStateOf("OSM") } // "OSM" vs "SPATIAL" (GoogleMap preserved for future)
     var selectedHouseholdCoverage by remember { mutableStateOf<HouseholdWithCoverage?>(null) }
     var showUnmappedList by remember { mutableStateOf(false) }
 
@@ -226,7 +225,7 @@ fun HouseholdCoverageMapScreen(
                 }
 
                 if (viewMode == "MAP") {
-                    // Map Type Toggle Row (Google Maps vs OSM vs Spatial Grid)
+                    // Map Type Toggle Row (Street Map vs Spatial Grid)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -242,18 +241,9 @@ fun HouseholdCoverageMapScreen(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(
-                                selected = mapType == "GOOGLE",
-                                onClick = { mapType = "GOOGLE" },
-                                label = { Text("Google Map", fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.primary.copy(alpha = 0.15f),
-                                    selectedLabelColor = colors.primary
-                                )
-                            )
-                            FilterChip(
                                 selected = mapType == "OSM",
                                 onClick = { mapType = "OSM" },
-                                label = { Text("OpenStreet", fontSize = 11.sp) },
+                                label = { Text("Street Map", fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colors.primary.copy(alpha = 0.15f),
                                     selectedLabelColor = colors.primary
@@ -271,20 +261,15 @@ fun HouseholdCoverageMapScreen(
                         }
                     }
 
-                    when (mapType) {
-                        "GOOGLE" -> GoogleMapCoverageView(
+                    if (mapType == "OSM") {
+                        OsmdroidTileView(
                             householdsWithGps = state.householdsWithGps,
                             selectedCoverage = selectedHouseholdCoverage,
                             onSelectCoverage = { selectedHouseholdCoverage = it },
                             colors = colors
                         )
-                        "OSM" -> OsmdroidTileView(
-                            householdsWithGps = state.householdsWithGps,
-                            selectedCoverage = selectedHouseholdCoverage,
-                            onSelectCoverage = { selectedHouseholdCoverage = it },
-                            colors = colors
-                        )
-                        else -> BarangaySpatialCoverageMap(
+                    } else {
+                        BarangaySpatialCoverageMap(
                             householdsWithGps = state.householdsWithGps,
                             selectedCoverage = selectedHouseholdCoverage,
                             onSelectCoverage = { selectedHouseholdCoverage = it },
@@ -380,6 +365,10 @@ fun HouseholdCoverageMapScreen(
     }
 }
 
+/**
+ * Preserved Google Maps implementation for future enhancements.
+ */
+@Suppress("unused")
 @Composable
 private fun GoogleMapCoverageView(
     householdsWithGps: List<HouseholdWithCoverage>,

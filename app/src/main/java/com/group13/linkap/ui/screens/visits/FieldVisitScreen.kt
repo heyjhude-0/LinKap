@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -46,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -83,10 +84,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Adds no outer padding or scrolling of its own. Show it inside the HomeScreen content
- * column (20dp margin, vertical scroll), like HouseholdScreen.
- */
 @Composable
 fun FieldVisitScreen(
     visitHouseholdId: String?,
@@ -112,6 +109,8 @@ fun FieldVisitScreen(
     var selectedResidentIds by remember {
         mutableStateOf(setOf<String>())
     }
+    var residentQuery by remember { mutableStateOf("") }
+
     var selectedCategory by remember {
         mutableStateOf("Routine Checkup")
     }
@@ -180,6 +179,7 @@ fun FieldVisitScreen(
 
     LaunchedEffect(visitHouseholdId) {
         selectedResidentIds = emptySet()
+        residentQuery = ""
         locationState = LocationState.Idle
     }
 
@@ -187,6 +187,7 @@ fun FieldVisitScreen(
     LaunchedEffect(saveMessage) {
         if (saveMessage?.contains("successfully", ignoreCase = true) == true) {
             selectedResidentIds = emptySet()
+            residentQuery = ""
             visitNotes = ""
             selectedCategory = "Routine Checkup"
             visitDate = System.currentTimeMillis()
@@ -265,7 +266,7 @@ fun FieldVisitScreen(
                 colors = CardDefaults.cardColors(containerColor = surface),
                 shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(1.dp, border),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -307,27 +308,40 @@ fun FieldVisitScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    Button(
-                        onClick = onScanClick,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = primary,
-                            contentColor = onPrimary
-                        )
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF076B70),
+                                        Color(0xFF087F83),
+                                        Color(0xFF59AC87)
+                                    )
+                                )
+                            )
+                            .clickable { onScanClick() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Scan QR Code",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Scan QR Code",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -354,59 +368,97 @@ fun FieldVisitScreen(
                 )
             }
         } else {
-            // Selected household
+            // Selected household card with soft green background and "Selected" badge
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = surface),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.5.dp, primary),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(primary.copy(alpha = 0.05f))
+                        .padding(16.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Home,
-                            contentDescription = null,
-                            tint = primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(primary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Home,
+                                contentDescription = null,
+                                tint = primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(14.dp))
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "SELECTED HOUSEHOLD",
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp,
-                            color = textSecondary
-                        )
-                        Text(
-                            text = household?.householdCode ?: "",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = listOfNotNull(household?.purok, household?.barangay)
-                                .joinToString(" · "),
-                            fontFamily = Inter,
-                            fontSize = 13.sp,
-                            color = textSecondary
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "SELECTED HOUSEHOLD",
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 1.sp,
+                                    color = textSecondary
+                                )
+                                Text(
+                                    text = "SELECTED",
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(primary.copy(alpha = 0.15f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+
+                            Text(
+                                text = household?.householdCode ?: "",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = textSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = listOfNotNull(household?.purok, household?.barangay)
+                                        .joinToString(" · "),
+                                    fontFamily = Inter,
+                                    fontSize = 13.sp,
+                                    color = textSecondary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -471,42 +523,83 @@ fun FieldVisitScreen(
                 }
             }
 
-            // Residents
+            // Residents Section
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = surface),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, border),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Select Residents Visited",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        if (selectedResidentIds.isNotEmpty()) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${selectedResidentIds.size} selected",
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                color = primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(primary.copy(alpha = 0.12f))
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                text = "Select Residents Visited",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${selectedResidentIds.size} of ${residents.size} selected",
+                                fontFamily = Inter,
+                                fontSize = 12.sp,
+                                color = primary
+                            )
+                        }
+
+                        if (residents.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    val allIds = residents.map { it.residentId }.toSet()
+                                    selectedResidentIds = if (selectedResidentIds.containsAll(allIds)) {
+                                        emptySet()
+                                    } else {
+                                        allIds
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (selectedResidentIds.size == residents.size) "Deselect All" else "Select All",
+                                    color = primary,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    if (residents.size > 3) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = residentQuery,
+                            onValueChange = { residentQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Search resident name...") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = fieldColors
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val filteredResidents = residents.filter {
+                        it.firstName.contains(residentQuery, ignoreCase = true) ||
+                                it.lastName.contains(residentQuery, ignoreCase = true) ||
+                                (it.middleName?.contains(residentQuery, ignoreCase = true) == true)
+                    }
 
                     if (residents.isEmpty()) {
                         Text(
@@ -515,60 +608,72 @@ fun FieldVisitScreen(
                             color = textSecondary,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
+                    } else if (filteredResidents.isEmpty()) {
+                        Text(
+                            text = "No matching residents found.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = textSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     } else {
-                        residents.forEachIndexed { index, resident ->
-                            if (index > 0) {
-                                Box(
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            filteredResidents.forEach { resident ->
+                                val checked = resident.residentId in selectedResidentIds
+                                val toggle = { isChecked: Boolean ->
+                                    selectedResidentIds =
+                                        if (isChecked) {
+                                            selectedResidentIds + resident.residentId
+                                        } else {
+                                            selectedResidentIds - resident.residentId
+                                        }
+                                }
+
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(1.dp)
-                                        .background(border)
-                                )
-                            }
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (checked) primary.copy(alpha = 0.08f) else Color.Transparent)
+                                        .toggleable(
+                                            value = checked,
+                                            role = Role.Checkbox,
+                                            onValueChange = toggle
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = null,
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = primary,
+                                            checkmarkColor = onPrimary,
+                                            uncheckedColor = textSecondary
+                                        )
+                                    )
 
-                            val checked = resident.residentId in selectedResidentIds
-                            val toggle = { isChecked: Boolean ->
-                                selectedResidentIds =
-                                    if (isChecked) {
-                                        selectedResidentIds + resident.residentId
-                                    } else {
-                                        selectedResidentIds - resident.residentId
+                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = listOf(
+                                                resident.firstName,
+                                                resident.middleName.orEmpty(),
+                                                resident.lastName
+                                            ).filter { it.isNotBlank() }.joinToString(" "),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = textPrimary
+                                        )
+                                        if (resident.relationshipToHead.isNotBlank()) {
+                                            Text(
+                                                text = resident.relationshipToHead,
+                                                fontFamily = Inter,
+                                                fontSize = 12.sp,
+                                                color = textSecondary
+                                            )
+                                        }
                                     }
-                            }
-
-                            // The whole row is tappable, not only the small checkbox
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = checked,
-                                        role = Role.Checkbox,
-                                        onValueChange = toggle
-                                    )
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = null,
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = primary,
-                                        checkmarkColor = onPrimary,
-                                        uncheckedColor = textSecondary
-                                    )
-                                )
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                Text(
-                                    text = listOf(
-                                        resident.firstName,
-                                        resident.middleName.orEmpty(),
-                                        resident.lastName
-                                    ).filter { it.isNotBlank() }.joinToString(" "),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = textPrimary
-                                )
+                                }
                             }
                         }
                     }
@@ -582,15 +687,16 @@ fun FieldVisitScreen(
                     colors = CardDefaults.cardColors(containerColor = surface),
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, border),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
                             text = "Visit Information",
                             style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                             color = textPrimary
                         )
 
@@ -684,32 +790,42 @@ fun FieldVisitScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocationOn,
-                                        contentDescription = null,
-                                        tint = primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "GPS Location",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = textPrimary
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF2196F3).copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.LocationOn,
+                                            contentDescription = null,
+                                            tint = Color(0xFF2196F3),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "GPS Location",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textPrimary
+                                        )
+                                        Text(
+                                            text = "Optional geotag for this visit",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = textSecondary
+                                        )
+                                    }
                                 }
 
                                 when (val state = locationState) {
                                     is LocationState.Idle -> {
-                                        Text(
-                                            text = "Optionally capture current GPS coordinates for this visit.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = textSecondary
-                                        )
-
                                         OutlinedButton(
                                             onClick = onRequestLocation,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(48.dp),
+                                                .height(44.dp),
                                             shape = RoundedCornerShape(10.dp),
                                             border = BorderStroke(1.5.dp, primary)
                                         ) {
@@ -717,13 +833,13 @@ fun FieldVisitScreen(
                                                 imageVector = Icons.Default.MyLocation,
                                                 contentDescription = null,
                                                 tint = primary,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = "Capture Current Location",
                                                 color = primary,
-                                                style = MaterialTheme.typography.labelLarge
+                                                style = MaterialTheme.typography.labelMedium
                                             )
                                         }
                                     }
@@ -732,19 +848,19 @@ fun FieldVisitScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(vertical = 8.dp),
+                                                .padding(vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
                                             CircularProgressIndicator(
-                                                modifier = Modifier.size(20.dp),
+                                                modifier = Modifier.size(18.dp),
                                                 color = primary,
                                                 strokeWidth = 2.dp
                                             )
-                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Spacer(modifier = Modifier.width(10.dp))
                                             Text(
-                                                text = "Retrieving current location...",
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                text = "Fetching GPS coordinates...",
+                                                style = MaterialTheme.typography.bodySmall,
                                                 color = textSecondary
                                             )
                                         }
@@ -755,70 +871,39 @@ fun FieldVisitScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(success.copy(alpha = 0.12f))
-                                                .padding(12.dp)
+                                                .background(Color(0xFFE8F5E9))
+                                                .padding(10.dp)
                                         ) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
                                                     Icon(
                                                         imageVector = Icons.Default.CheckCircle,
                                                         contentDescription = null,
-                                                        tint = success,
-                                                        modifier = Modifier.size(18.dp)
+                                                        tint = Color(0xFF2E7D32),
+                                                        modifier = Modifier.size(16.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        text = "Location Captured Successfully",
+                                                        text = "Lat: ${String.format(Locale.US, "%.5f", state.latitude)}°, Lng: ${String.format(Locale.US, "%.5f", state.longitude)}°",
                                                         fontFamily = Inter,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 14.sp,
-                                                        color = success
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = Color(0xFF1B5E20)
                                                     )
                                                 }
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = "Latitude: ${String.format(Locale.US, "%.6f", state.latitude)}°",
-                                                    fontFamily = Inter,
-                                                    fontSize = 13.sp,
-                                                    color = textPrimary
-                                                )
-                                                Text(
-                                                    text = "Longitude: ${String.format(Locale.US, "%.6f", state.longitude)}°",
-                                                    fontFamily = Inter,
-                                                    fontSize = 13.sp,
-                                                    color = textPrimary
-                                                )
-                                                if (state.accuracy < 999f) {
-                                                    Text(
-                                                        text = "Accuracy: ±${state.accuracy.toInt()} m",
-                                                        fontFamily = Inter,
-                                                        fontSize = 12.sp,
-                                                        color = textSecondary
-                                                    )
+                                                TextButton(
+                                                    onClick = onRequestLocation,
+                                                    modifier = Modifier.height(32.dp)
+                                                ) {
+                                                    Text("Update", fontSize = 11.sp, color = primary)
                                                 }
                                             }
-                                        }
-
-                                        OutlinedButton(
-                                            onClick = onRequestLocation,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(44.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, primary)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Refresh,
-                                                contentDescription = null,
-                                                tint = primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "Recapture Location",
-                                                color = primary,
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
                                         }
                                     }
 
@@ -828,47 +913,38 @@ fun FieldVisitScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .background(StatusError.copy(alpha = 0.12f))
-                                                .padding(12.dp)
+                                                .padding(10.dp)
                                         ) {
-                                            Row(verticalAlignment = Alignment.Top) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Warning,
-                                                    contentDescription = null,
-                                                    tint = StatusError,
-                                                    modifier = Modifier
-                                                        .size(18.dp)
-                                                        .padding(top = 2.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = state.message,
-                                                    fontFamily = Inter,
-                                                    fontSize = 13.sp,
-                                                    color = StatusError
-                                                )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Warning,
+                                                        contentDescription = null,
+                                                        tint = StatusError,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = state.message,
+                                                        fontFamily = Inter,
+                                                        fontSize = 11.sp,
+                                                        color = StatusError
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = onRequestLocation,
+                                                    modifier = Modifier.height(32.dp)
+                                                ) {
+                                                    Text("Retry", fontSize = 11.sp, color = StatusError)
+                                                }
                                             }
-                                        }
-
-                                        OutlinedButton(
-                                            onClick = onRequestLocation,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(44.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, primary)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Refresh,
-                                                contentDescription = null,
-                                                tint = primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "Try Again",
-                                                color = primary,
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
                                         }
                                     }
                                 }
@@ -889,6 +965,16 @@ fun FieldVisitScreen(
                             colors = fieldColors
                         )
 
+                        if (selectedResidentIds.isEmpty()) {
+                            Text(
+                                text = "Note: It is recommended to select at least one resident visited.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = textSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
                         Button(
                             onClick = {
                                 val (lat, lng) = when (val state = locationState) {
@@ -906,6 +992,7 @@ fun FieldVisitScreen(
                                 )
                             },
                             enabled = !isSaving && visitHouseholdId != null && household?.isArchived != true,
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -913,8 +1000,8 @@ fun FieldVisitScreen(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = primary,
                                 contentColor = onPrimary,
-                                disabledContainerColor = primary.copy(alpha = 0.6f),
-                                disabledContentColor = onPrimary
+                                disabledContainerColor = primary.copy(alpha = 0.5f),
+                                disabledContentColor = onPrimary.copy(alpha = 0.7f)
                             )
                         ) {
                             if (isSaving) {
@@ -926,7 +1013,7 @@ fun FieldVisitScreen(
                             } else {
                                 Text(
                                     text = "Save Field Visit",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 )
                             }
                         }

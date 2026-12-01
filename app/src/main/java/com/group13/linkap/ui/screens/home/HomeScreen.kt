@@ -28,11 +28,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -69,8 +79,10 @@ import com.group13.linkap.data.local.entity.FollowUp
 import com.group13.linkap.data.local.entity.Household
 import com.group13.linkap.data.local.entity.Resident
 import com.group13.linkap.data.local.entity.Visit
+import com.group13.linkap.data.model.UserProfile
 import com.group13.linkap.data.repository.AuthRepository
 import com.group13.linkap.di.AppModule
+import com.group13.linkap.sync.ConnectivityObserver
 import com.group13.linkap.ui.components.BottomNavItem
 import com.group13.linkap.ui.components.BottomNavigationBar
 import com.group13.linkap.ui.components.LinKapTopBar
@@ -232,6 +244,14 @@ fun HomeScreen(
             AuthRepository(context)
         )
     )
+    val userProfile by profileViewModel.profile.collectAsState()
+
+    val connectivityObserver = remember { ConnectivityObserver(context) }
+    val isOnline by connectivityObserver.isConnected.collectAsState(initial = true)
+
+    LaunchedEffect(Unit) {
+        profileViewModel.loadProfile()
+    }
 
     val householdViewModel: HouseholdViewModel = viewModel(
         factory = HouseholdViewModelFactory(
@@ -343,6 +363,7 @@ fun HomeScreen(
                     if (topBarTitle != null) {
                         SecondaryTopBar(
                             title = topBarTitle,
+                            isOnline = isOnline,
                             onBackClick = {
                                 when {
                                     showRegisterHousehold -> showRegisterHousehold = false
@@ -360,7 +381,7 @@ fun HomeScreen(
                             }
                         )
                     } else {
-                        LinKapTopBar()
+                        LinKapTopBar(isOnline = isOnline)
                     }
                 }
             }
@@ -613,6 +634,25 @@ fun HomeScreen(
                     onBackClick = { closeVisitDetails() }
                 )
             }
+        } else if (selectedItem == BottomNavItem.HOUSEHOLDS) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                HouseholdScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    households = households,
+                    onScanClick = {
+                        isVisitScan = false
+                        showScanner = true
+                    },
+                    onHouseholdClick = { household ->
+                        householdViewModel.loadHousehold(household.householdId)
+                        selectedHouseholdDetails = household
+                    }
+                )
+            }
         } else {
             Column(
                 modifier = Modifier
@@ -651,6 +691,7 @@ fun HomeScreen(
                             residents = allResidents,
                             visits = visitHistory,
                             followUps = followUps,
+                            userProfile = userProfile,
                             onRegisterHouseholdClick = { showRegisterHousehold = true },
                             onScanClick = {
                                 isVisitScan = true
@@ -668,17 +709,7 @@ fun HomeScreen(
                         )
                     }
 
-                    BottomNavItem.HOUSEHOLDS -> HouseholdScreen(
-                        households = households,
-                        onScanClick = {
-                            isVisitScan = false
-                            showScanner = true
-                        },
-                        onHouseholdClick = { household ->
-                            householdViewModel.loadHousehold(household.householdId)
-                            selectedHouseholdDetails = household
-                        }
-                    )
+                    BottomNavItem.HOUSEHOLDS -> {}
 
                     BottomNavItem.VISITS -> {
                         Column(
@@ -788,6 +819,27 @@ private fun greeting(): String {
     }
 }
 
+private fun formatRelativeDate(timestamp: Long): String {
+    val now = Calendar.getInstance()
+    val then = Calendar.getInstance().apply { timeInMillis = timestamp }
+
+    val isToday = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+            now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+
+    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val isYesterday = yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+            yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+
+    val timeFormatter = SimpleDateFormat("h:mm a", Locale.getDefault())
+    val timeStr = timeFormatter.format(Date(timestamp))
+
+    return when {
+        isToday -> "Today · $timeStr"
+        isYesterday -> "Yesterday · $timeStr"
+        else -> SimpleDateFormat("MMM dd · h:mm a", Locale.getDefault()).format(Date(timestamp))
+    }
+}
+
 private data class ScannedHouseholdInfo(
     val code: String,
     val purok: String,
@@ -881,16 +933,13 @@ private fun DashboardContent(
     residents: List<Resident>,
     visits: List<Visit>,
     followUps: List<FollowUp>,
+    userProfile: UserProfile?,
     onRegisterHouseholdClick: () -> Unit,
     onScanClick: () -> Unit,
     onRecordVisitClick: () -> Unit,
     onCoverageMapClick: () -> Unit,
     colors: HomeColors
 ) {
-    val dateFormat = remember {
-        SimpleDateFormat("MMM dd, yyyy · h:mm a", Locale.getDefault())
-    }
-
     val recentActivities = remember(visits, households, followUps) {
         val visitItems = visits.map { v ->
             val hCode = households.find { it.householdId == v.householdId }?.householdCode ?: "Unknown Household"
@@ -909,39 +958,84 @@ private fun DashboardContent(
             .take(5)
     }
 
+    val rawBarangay = userProfile?.barangayId?.takeIf { it.isNotBlank() } ?: "Alangilan"
+    val formattedBarangay = if (rawBarangay.startsWith("Barangay", ignoreCase = true)) rawBarangay else "Barangay $rawBarangay"
+    val barangayAddress = "$formattedBarangay, Batangas City"
+    val userName = userProfile?.fullName?.takeIf { it.isNotBlank() } ?: "BHW User"
+
     Column {
 
         // Welcome card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            color = colors.heroBackground
+            shadowElevation = 2.dp,
+            color = Color.Transparent
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(
-                    text = greeting(),
-                    fontFamily = Inter,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    letterSpacing = 1.sp,
-                    color = colors.heroText.copy(alpha = 0.85f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF076B70),
+                                Color(0xFF087F83),
+                                Color(0xFF59AC87)
+                            )
+                        )
+                    )
+                    .padding(20.dp)
+            ) {
+                // Decorative healthcare illustration watermark
+                Icon(
+                    imageVector = Icons.Default.LocalHospital,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .size(130.dp)
+                        .align(Alignment.CenterEnd)
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = greeting(),
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.5.sp,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
 
-                Text(
-                    text = "Welcome back!",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.heroText
-                )
+                    Spacer(modifier = Modifier.height(2.dp))
 
-                Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Welcome back, $userName!",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
 
-                Text(
-                    text = "Barangay Alangilan, Batangas City",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.heroText.copy(alpha = 0.9f)
-                )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = barangayAddress,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+                }
             }
         }
 
@@ -966,8 +1060,22 @@ private fun DashboardContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            DashboardStatCard("Households", households.size.toString(), colors.primary, colors, Modifier.weight(1f))
-            DashboardStatCard("Residents", residents.size.toString(), StatusInfo, colors, Modifier.weight(1f))
+            DashboardStatCard(
+                title = "Households",
+                value = households.size.toString(),
+                accentColor = colors.primary,
+                icon = Icons.Default.Home,
+                colors = colors,
+                modifier = Modifier.weight(1f)
+            )
+            DashboardStatCard(
+                title = "Residents",
+                value = residents.size.toString(),
+                accentColor = Color(0xFF2196F3), // Blue
+                icon = Icons.Default.People,
+                colors = colors,
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -976,8 +1084,22 @@ private fun DashboardContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            DashboardStatCard("Pending Visits", visits.count { it.syncStatus == "PENDING" }.toString(), StatusWarning, colors, Modifier.weight(1f))
-            DashboardStatCard("Follow-ups", followUps.count { it.status == "PENDING" }.toString(), StatusError, colors, Modifier.weight(1f))
+            DashboardStatCard(
+                title = "Pending Visits",
+                value = visits.count { it.syncStatus == "PENDING" }.toString(),
+                accentColor = Color(0xFFFFA000), // Amber
+                icon = Icons.AutoMirrored.Filled.Assignment,
+                colors = colors,
+                modifier = Modifier.weight(1f)
+            )
+            DashboardStatCard(
+                title = "Follow-ups",
+                value = followUps.count { it.status == "PENDING" }.toString(),
+                accentColor = Color(0xFFFF5252), // Coral
+                icon = Icons.Default.Alarm,
+                colors = colors,
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -1034,7 +1156,7 @@ private fun DashboardContent(
                 colors = CardDefaults.cardColors(containerColor = colors.surface),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, colors.border),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1050,11 +1172,11 @@ private fun DashboardContent(
                 }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 recentActivities.forEach { activity ->
                     val info = when (activity) {
                         is ActivityItem.VisitActivity -> {
-                            val time = dateFormat.format(Date(activity.visit.visitDate))
+                            val time = formatRelativeDate(activity.visit.visitDate)
                             ActivityDisplayInfo(
                                 title = "Visit: ${activity.visit.visitCategory}",
                                 subtitle = "Household ${activity.householdCode}",
@@ -1064,23 +1186,23 @@ private fun DashboardContent(
                             )
                         }
                         is ActivityItem.HouseholdActivity -> {
-                            val time = dateFormat.format(Date(activity.household.createdAt))
+                            val time = formatRelativeDate(activity.household.createdAt)
                             ActivityDisplayInfo(
                                 title = "Household Registered",
                                 subtitle = "Code: ${activity.household.householdCode} (Purok ${activity.household.purok})",
                                 timeStr = time,
-                                icon = Icons.Default.Add,
+                                icon = Icons.Default.Home,
                                 iconColor = colors.primary
                             )
                         }
                         is ActivityItem.FollowUpActivity -> {
-                            val time = dateFormat.format(Date(activity.followUp.createdAt))
+                            val time = formatRelativeDate(activity.followUp.createdAt)
                             ActivityDisplayInfo(
                                 title = "Follow-up: ${activity.followUp.title}",
                                 subtitle = "Household ${activity.householdCode}",
                                 timeStr = time,
-                                icon = Icons.Default.Edit,
-                                iconColor = StatusWarning
+                                icon = Icons.Default.Alarm,
+                                iconColor = Color(0xFFFFA000)
                             )
                         }
                     }
@@ -1088,40 +1210,59 @@ private fun DashboardContent(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, colors.border),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconBadge(info.icon, info.iconColor)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(info.iconColor.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = info.icon,
+                                    contentDescription = null,
+                                    tint = info.iconColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
 
                             Spacer(modifier = Modifier.width(12.dp))
 
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
                                     text = info.title,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = colors.textPrimary
                                 )
 
                                 Text(
                                     text = info.subtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textSecondary
-                                )
-
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                Text(
-                                    text = info.timeStr,
-                                    fontFamily = Inter,
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
                                 )
                             }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Text(
+                                text = info.timeStr,
+                                fontFamily = Inter,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary.copy(alpha = 0.8f)
+                            )
                         }
                     }
                 }
@@ -1144,6 +1285,7 @@ private fun DashboardStatCard(
     title: String,
     value: String,
     accentColor: Color,
+    icon: ImageVector,
     colors: HomeColors,
     modifier: Modifier = Modifier
 ) {
@@ -1152,21 +1294,17 @@ private fun DashboardStatCard(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.border),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(accentColor)
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = title,
                     fontFamily = Inter,
@@ -1174,13 +1312,26 @@ private fun DashboardStatCard(
                     fontSize = 13.sp,
                     color = colors.textSecondary
                 )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
                 color = colors.textPrimary
             )
         }
@@ -1201,31 +1352,57 @@ private fun QuickActionCard(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.border),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconBadge(icon, colors.primary)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            Column {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
-
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
