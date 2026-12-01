@@ -1,6 +1,8 @@
 # LinKap
 
-> **Offline-First Community Health Record Management & Monitoring System for Barangay Health Workers**
+> **LinKap. An Offline-First Android Application for Barangay Health Worker Field Visit
+Recording and Data Synchronization
+**
 
 [![Android SDK](https://img.shields.io/badge/API-24%2B%20(Android%207.0%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
@@ -13,7 +15,6 @@
 ## Table of Contents
 - [Project Overview](#project-overview)
 - [Key Features](#key-features)
-- [Application Screenshots](#application-screenshots)
 - [User Roles](#user-roles)
 - [System Architecture](#system-architecture)
 - [Technology Stack](#technology-stack)
@@ -28,7 +29,6 @@
 - [Future Enhancements](#future-enhancements)
 - [Contributors](#contributors)
 - [Academic Information](#academic-information)
-- [License](#license)
 
 ---
 
@@ -83,28 +83,6 @@ The application is structured around four primary operational modules:
 - **BHW Monitoring**: Monitor individual BHW synchronization activity and activate or deactivate BHW user accounts.
 - **Interactive Household Coverage Map**: Powered by **OpenStreetMap (Osmdroid)** with Google Maps fallback options, visualizing visited vs. unvisited households, spatial coverage percentages, and unmapped entries lacking GPS coordinates.
 
----
-
-## Application Screenshots
-
-> [!NOTE]
-> The screenshots below represent key user interfaces for both BHW and Staff roles.
-
-### BHW Interface
-| Login Screen | BHW Dashboard | Household Management | Field Visit Recording |
-| :---: | :---: | :---: | :---: |
-| ![Login Screen](docs/screenshots/bhw_login.png) | ![BHW Dashboard](docs/screenshots/bhw_home.png) | ![Household Management](docs/screenshots/bhw_households.png) | ![Field Visit Screen](docs/screenshots/bhw_visit.png) |
-
-| QR Code Scanner | Follow-up Tasks | Profile & Sync Status |
-| :---: | :---: | :---: |
-| ![QR Scanner](docs/screenshots/bhw_qr.png) | ![Follow-up Tasks](docs/screenshots/bhw_followups.png) | ![Profile Screen](docs/screenshots/bhw_profile.png) |
-
-### Staff Interface
-| Staff Overview Dashboard | Visit Monitoring Log | BHW Account Management | Household Coverage Map |
-| :---: | :---: | :---: | :---: |
-| ![Staff Dashboard](docs/screenshots/staff_dashboard.png) | ![Visit Monitoring](docs/screenshots/staff_visits.png) | ![BHW Management](docs/screenshots/staff_bhw.png) | ![Coverage Map](docs/screenshots/staff_map.png) |
-
----
 
 ## User Roles
 
@@ -454,6 +432,11 @@ To run connected instrumentation tests on a device or emulator:
 - [ ] **Advanced Reporting & PDF Export**: Generate exportable PDF/Excel monthly health reports for municipal health offices.
 - [ ] **SMS Fallback Alerts**: Send automated SMS reminders to residents for upcoming medical follow-ups.
 - [ ] **Enhanced Offline Analytics**: Compute localized barangay health trend insights directly on-device.
+- [ ] **Automated backup and data
+recovery**: Helps prevent permanent data loss by providing reliable
+backup and restoration mechanisms for locally stored and
+cloud-synchronized records.
+
 
 ---
 
@@ -463,9 +446,9 @@ Developed with dedication by **Group 13**:
 
 | Name | Role | Responsibilities |
 | :--- | :--- | :--- |
-| **Group 13 Member 1** | Lead Android Engineer | System architecture, Jetpack Compose UI, Room DB & WorkManager Sync Engine |
-| **Group 13 Member 2** | Backend & Security Specialist | Firebase Authentication, Cloud Firestore integration, & Security Rules |
-| **Group 13 Member 3** | Quality Assurance & UI/UX | Map integration (OpenStreetMap), CameraX ML Kit QR integration, & Testing |
+| **Jhude Dominic Dagle** | Project Lead, Backend Developer, Logic Tester | System architecture, Room DB & WorkManager Sync Engine, Firebase Authentication, Map integration (OpenStreetMap), CameraX ML Kit QR integration, & Testing |
+| **Zyra Ballesteros** | Frontend Developer, System Integration| Jetpack Compose UI, Navigation, Sync Engine |
+| **Nhealeen Fae Hernandez** | Documentation & UI/UX, Frontend Developer II | Project Documentation, UI/UX Design, Mobile App UI |
 
 ---
 
@@ -474,11 +457,9 @@ Developed with dedication by **Group 13**:
 - **Institution**: Batangas State University – The National Engineering University
 - **Campus**: Alangilan Campus
 - **College**: College of Informatics and Computing Sciences (CICS)
-- **Course**: Capstone Project / Course Design
-- **Project Name**: LinKap - Offline-First Community Health Record Management & Monitoring System
+- **Course**: CS312 - Mobile Computing 
+- **Project Name**: LinKap. An Offline-First Android Application for Barangay Health Worker Field Visit
+Recording and Data Synchronization
+
 
 ---
-
-## License
-
-*License not yet specified.* All rights reserved by the development team and Batangas State University - Alangilan Campus. Unauthorized copying, distribution, or modification of this software is strictly prohibited without explicit written consent.
